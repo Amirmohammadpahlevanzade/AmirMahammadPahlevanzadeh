@@ -64,6 +64,7 @@ export function publicAssetsPlugin(
 }
 
 export default defineConfig({
+  base: './',
   plugins: [react(), tailwindcss(), publicAssetsPlugin()],
   resolve: {
     alias: {
