@@ -1,0 +1,46 @@
+export interface EducationEntry {
+  id: string;
+  institution: string;
+  degree: string;
+  field: string;
+  period: string;
+  inProgress: boolean;
+}
+
+export interface EducationContent {
+  sectionIndex: string;
+  sectionLabel: string;
+  sectionTitle: string;
+  sectionDescription: string;
+  inProgressLabel: string;
+  completedLabel: string;
+  entries: EducationEntry[];
+}
+
+export const educationContent: EducationContent = {
+  sectionIndex: '05',
+  sectionLabel: 'Education',
+  sectionTitle: 'Academic Background',
+  sectionDescription:
+    'Formal university studies in information technology and computer engineering.',
+  inProgressLabel: 'In progress',
+  completedLabel: 'Completed',
+  entries: [
+    {
+      id: 'islamic-azad-university-msc-it',
+      institution: 'Islamic Azad University',
+      degree: "Master's Degree",
+      field: 'Information Technology',
+      period: 'Oct 2026 – Present',
+      inProgress: true,
+    },
+    {
+      id: 'payame-noor-university-bsc-ce',
+      institution: 'Payame Noor University',
+      degree: "Bachelor's Degree",
+      field: 'Computer Engineering',
+      period: 'Jan 2021 – Jan 2025',
+      inProgress: false,
+    },
+  ],
+};
