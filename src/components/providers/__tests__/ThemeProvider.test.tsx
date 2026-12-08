@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider, useTheme } from '@/components/providers/ThemeProvider';
@@ -91,5 +92,43 @@ describe('ThemeProvider & ThemeToggle', () => {
     expect(screen.getByTestId('theme-value')).toHaveTextContent('dark');
     expect(document.documentElement.classList.contains('dark')).toBe(true);
     expect(window.localStorage.getItem('theme')).toBe('dark');
+  });
+
+  it('persists theme once per toggle under StrictMode and ignores setItem errors', () => {
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+
+    const { unmount } = render(
+      <React.StrictMode>
+        <ThemeProvider>
+          <ThemeToggle />
+          <ThemeProbe />
+        </ThemeProvider>
+      </React.StrictMode>
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Switch to light theme' })
+    );
+
+    expect(setItemSpy).toHaveBeenCalledTimes(1);
+    expect(setItemSpy).toHaveBeenCalledWith('theme', 'light');
+    unmount();
+    window.localStorage.clear();
+
+    setItemSpy.mockImplementation(() => {
+      throw new Error('Quota exceeded');
+    });
+
+    render(
+      <ThemeProvider>
+        <ThemeToggle />
+        <ThemeProbe />
+      </ThemeProvider>
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Switch to light theme' })
+    );
+    expect(screen.getByTestId('theme-value')).toHaveTextContent('light');
   });
 });
