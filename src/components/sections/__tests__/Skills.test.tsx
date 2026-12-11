@@ -5,7 +5,7 @@ import { Skills } from '@/components/sections/Skills';
 import { skillsContent, skillsContentFa } from '@/content/skills';
 
 describe('Skills section', () => {
-  it('renders all 3 skill groups and verified skills in English', () => {
+  it('renders all 3 tier groups, L1-L3 markers, and verified skills in English', () => {
     render(<Skills />);
 
     expect(
@@ -18,12 +18,16 @@ describe('Skills section', () => {
       ).toBeInTheDocument();
     }
 
+    expect(screen.getAllByText('L1').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('L2').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('L3').length).toBeGreaterThanOrEqual(1);
+
     expect(screen.getByText('Windows Server')).toBeInTheDocument();
     expect(screen.getByText('MikroTik RouterOS')).toBeInTheDocument();
     expect(screen.getByText('Problem Solving')).toBeInTheDocument();
   });
 
-  it('toggles active cluster selection via synchronized selector buttons', async () => {
+  it('synchronizes tier filter tabs, hover state, active readout, and 3D stack viewport', async () => {
     render(<Skills />);
 
     const allButton = screen.getByRole('button', { name: 'All' });
@@ -34,9 +38,24 @@ describe('Skills section', () => {
     expect(allButton).toHaveAttribute('aria-pressed', 'true');
     expect(networkingButton).toHaveAttribute('aria-pressed', 'false');
 
+    const readout = screen.getByTestId('stack-active-readout');
+    expect(readout).toHaveTextContent('3 Tiers Active');
+
+    const infrastructureCard = screen
+      .getByRole('heading', { name: 'Infrastructure & Systems' })
+      .closest('article');
+    expect(infrastructureCard).not.toBeNull();
+
+    fireEvent.mouseEnter(infrastructureCard as HTMLElement);
+    expect(infrastructureCard).toHaveAttribute('data-highlighted', 'true');
+    expect(readout).toHaveTextContent('Infrastructure & Systems');
+    fireEvent.mouseLeave(infrastructureCard as HTMLElement);
+    expect(readout).toHaveTextContent('3 Tiers Active');
+
     fireEvent.click(networkingButton);
     expect(networkingButton).toHaveAttribute('aria-pressed', 'true');
     expect(allButton).toHaveAttribute('aria-pressed', 'false');
+    expect(readout).toHaveTextContent('Networking & Support');
 
     const networkingCard = screen
       .getByRole('heading', { name: 'Networking & Support' })
@@ -45,12 +64,12 @@ describe('Skills section', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole('img', { name: /3D skills topology constellation/i })
+        screen.getByRole('img', { name: /3D infrastructure stack/i })
       ).toBeInTheDocument();
     });
   });
 
-  it('renders Persian RTL copy and localized cluster tabs', () => {
+  it('renders Persian RTL copy, localized tier markers, and localized stack tabs', async () => {
     render(
       <LanguageProvider initialLanguage="fa">
         <Skills />
@@ -68,5 +87,14 @@ describe('Skills section', () => {
       screen.getByRole('button', { name: 'شبکه و پشتیبانی' })
     ).toBeInTheDocument();
     expect(screen.getByText('پیکربندی تجهیزات MikroTik')).toBeInTheDocument();
+    expect(screen.getAllByText('لایه ۱').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('لایه ۲').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('لایه ۳').length).toBeGreaterThanOrEqual(1);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('img', { name: /پشته سه‌بعدی زیرساخت/i })
+      ).toBeInTheDocument();
+    });
   });
 });
