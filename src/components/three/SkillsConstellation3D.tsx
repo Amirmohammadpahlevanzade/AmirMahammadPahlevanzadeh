@@ -19,17 +19,6 @@ export interface SkillsConstellation3DProps {
   ariaLabel: string;
 }
 
-interface ClusterHub {
-  id: string;
-  group: THREE.Group;
-  coreMesh: THREE.Mesh;
-  coreMat: THREE.MeshStandardMaterial;
-  cageMat: THREE.LineBasicMaterial;
-  satMat: THREE.MeshBasicMaterial;
-  satellites: THREE.Group;
-  anchor: THREE.Vector3;
-}
-
 export interface CreateSkillsConstellationOptions {
   container: HTMLElement;
   initialPalette: ScenePalette;
@@ -39,6 +28,171 @@ export interface CreateSkillsConstellationOptions {
   createRenderer?: () => THREE.WebGLRenderer;
 }
 
+interface BeaconNode {
+  id: string;
+  anchor: THREE.Vector3;
+  beaconMesh: THREE.Mesh;
+  beaconMat: THREE.ShaderMaterial;
+  hitMesh: THREE.Mesh;
+  isSecondary: boolean;
+}
+
+const FIELD_VERT = /* glsl */ `
+  attribute vec3 aPosInfra;
+  attribute vec3 aPosNet;
+  attribute vec3 aPosPro;
+  attribute float aSeed;
+
+  uniform float uTime;
+  uniform float uPixelRatio;
+  uniform float uWInfra;
+  uniform float uWNet;
+  uniform float uWPro;
+  uniform vec2 uPointer;
+
+  varying float vSeed;
+  varying float vDepth;
+  varying float vClusterMix;
+
+  void main() {
+    vSeed = aSeed;
+    float wAll = max(0.0, 1.0 - (uWInfra + uWNet + uWPro));
+
+    vec3 targetPos =
+      position * wAll +
+      aPosInfra * uWInfra +
+      aPosNet * uWNet +
+      aPosPro * uWPro;
+
+    // Subtle organic curl drift without losing architectural silhouette
+    float driftPhase = uTime * 0.85 + aSeed * 6.28318;
+    targetPos.x += sin(driftPhase + targetPos.y * 1.4) * 0.032;
+    targetPos.y += cos(driftPhase * 0.9 + targetPos.x * 1.1) * 0.028;
+    targetPos.z += sin(driftPhase * 0.7 - targetPos.x * 0.9) * 0.03;
+
+    // Subtle cursor parallax influence
+    targetPos.x += uPointer.x * 0.08 * (0.4 + aSeed * 0.6);
+    targetPos.y += uPointer.y * 0.06 * (0.4 + aSeed * 0.6);
+
+    vec4 mvPos = modelViewMatrix * vec4(targetPos, 1.0);
+    vDepth = smoothstep(-7.2, -3.4, mvPos.z);
+    vClusterMix = clamp(0.5 + targetPos.x * 0.16, 0.0, 1.0);
+
+    float size = (9.5 + 8.5 * fract(aSeed * 17.31)) * uPixelRatio;
+    gl_PointSize = size / max(1.0, -mvPos.z);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const FIELD_FRAG = /* glsl */ `
+  uniform vec3 uPrimary;
+  uniform vec3 uSecondary;
+  uniform float uIsDark;
+
+  varying float vSeed;
+  varying float vDepth;
+  varying float vClusterMix;
+
+  void main() {
+    float dist = length(gl_PointCoord - vec2(0.5));
+    if (dist > 0.5) discard;
+
+    float glow = exp(-dist * dist * 16.5);
+    vec3 col = mix(uPrimary, uSecondary, fract(vSeed * 5.7 + vClusterMix * 0.45));
+    float alpha = glow * (0.28 + 0.72 * vDepth) * (uIsDark > 0.5 ? 0.88 : 0.72);
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+const BEACON_VERT = /* glsl */ `
+  varying vec3 vNormalWorld;
+  varying vec3 vViewDir;
+  varying vec3 vLocalPos;
+
+  void main() {
+    vLocalPos = position;
+    vec4 worldPos = modelMatrix * vec4(position, 1.0);
+    vNormalWorld = normalize(mat3(modelMatrix) * normal);
+    vViewDir = normalize(cameraPosition - worldPos.xyz);
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
+  }
+`;
+
+const BEACON_FRAG = /* glsl */ `
+  uniform vec3 uColor;
+  uniform vec3 uPrimary;
+  uniform vec3 uSecondary;
+  uniform vec3 uBase;
+  uniform float uTime;
+  uniform float uFocus;
+  uniform float uIsDark;
+
+  varying vec3 vNormalWorld;
+  varying vec3 vViewDir;
+  varying vec3 vLocalPos;
+
+  void main() {
+    vec3 N = normalize(vNormalWorld);
+    vec3 V = normalize(vViewDir);
+    float ndv = clamp(dot(N, V), 0.0, 1.0);
+    float fresnel = pow(1.0 - ndv, 2.75);
+
+    // Subtle precision latitude scanlines
+    float scan = 1.0 - smoothstep(0.0, 0.055, abs(fract(vLocalPos.y * 6.5 - uTime * 0.25) - 0.5));
+    vec3 accent = mix(uColor, mix(uPrimary, uSecondary, 0.5), 0.25);
+    vec3 col = mix(uBase, accent, fresnel * mix(0.65, 1.0, uFocus));
+    col += accent * scan * 0.22 * (0.4 + 0.6 * uFocus);
+
+    float baseAlpha = uIsDark > 0.5 ? 0.62 : 0.32;
+    float alpha = mix(baseAlpha, 0.96, fresnel) * mix(0.45, 1.0, uFocus);
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+const BRIDGE_VERT = /* glsl */ `
+  attribute float aProgress;
+  varying float vProgress;
+
+  void main() {
+    vProgress = aProgress;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const BRIDGE_FRAG = /* glsl */ `
+  uniform vec3 uPrimary;
+  uniform vec3 uSecondary;
+  uniform float uTime;
+  uniform float uOffset;
+  uniform float uActive;
+  uniform float uIsDark;
+
+  varying float vProgress;
+
+  void main() {
+    float head = fract(uTime * 0.36 + uOffset);
+    float d = abs(vProgress - head);
+    d = min(d, 1.0 - d);
+    float pulse = exp(-d * d * 95.0);
+
+    vec3 col = mix(uPrimary, uSecondary, vProgress);
+    col = mix(col, vec3(1.0), pulse * (uIsDark > 0.5 ? 0.55 : 0.2));
+
+    float baseAlpha = mix(uIsDark > 0.5 ? 0.14 : 0.18, uIsDark > 0.5 ? 0.44 : 0.5, uActive);
+    float pulseAlpha = pulse * mix(0.55, 0.95, uActive);
+    gl_FragColor = vec4(col, clamp(baseAlpha + pulseAlpha, 0.0, 1.0));
+  }
+`;
+
+function seededUnit(index: number, salt: number): number {
+  const x = Math.sin(index * 12.9898 + salt * 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/**
+ * Builds the GPU-morphed 2,400-particle GLSL topology field, 3 volumetric
+ * Fresnel shader beacons, and pulsing GLSL fiber bridges.
+ */
 export function createSkillsConstellationScene({
   container,
   initialPalette,
@@ -49,10 +203,11 @@ export function createSkillsConstellationScene({
 }: CreateSkillsConstellationOptions): Scene3DHandle {
   const width = Math.max(300, container.clientWidth || 720);
   const height = Math.max(180, container.clientHeight || 240);
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
-  camera.position.set(0, 0.85, 6.2);
+  const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
+  camera.position.set(0, 0.72, 6.2);
 
   const renderer = createRenderer
     ? createRenderer()
@@ -61,137 +216,226 @@ export function createSkillsConstellationScene({
         alpha: true,
         powerPreference: 'high-performance',
       });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(width, height);
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(width, height, false);
   renderer.domElement.style.width = '100%';
   renderer.domElement.style.height = '100%';
   renderer.domElement.style.display = 'block';
   container.appendChild(renderer.domElement);
 
-  const ambient = new THREE.AmbientLight(0xffffff, 0.85);
-  const keyLight = new THREE.PointLight(initialPalette.primary, 2.8, 22);
-  keyLight.position.set(2.5, 3.2, 4.5);
-  const fillLight = new THREE.PointLight(initialPalette.secondary, 2.4, 22);
-  fillLight.position.set(-3.2, -1.5, 3.8);
-  scene.add(ambient, keyLight, fillLight);
+  const rootGroup = new THREE.Group();
+  scene.add(rootGroup);
 
-  const constellationGroup = new THREE.Group();
-  scene.add(constellationGroup);
+  const geometries: THREE.BufferGeometry[] = [];
+  const materials: THREE.Material[] = [];
+  const shaderMaterials: THREE.ShaderMaterial[] = [];
 
   const anchors = [
-    new THREE.Vector3(-2.35, -0.15, 0.15),
-    new THREE.Vector3(0, 0.45, -0.35),
-    new THREE.Vector3(2.35, -0.15, 0.15),
+    new THREE.Vector3(-2.35, -0.1, 0.12),
+    new THREE.Vector3(0, 0.36, -0.26),
+    new THREE.Vector3(2.35, -0.1, 0.12),
   ];
 
-  const geometriesToDispose: THREE.BufferGeometry[] = [];
-  const materialsToDispose: THREE.Material[] = [];
-  const hubs: ClusterHub[] = [];
+  // 1. 2,400-Particle GPU-Morphed GLSL Topology Field
+  const particleCount = 2400;
+  const posAll = new Float32Array(particleCount * 3);
+  const posInfra = new Float32Array(particleCount * 3);
+  const posNet = new Float32Array(particleCount * 3);
+  const posPro = new Float32Array(particleCount * 3);
+  const seeds = new Float32Array(particleCount);
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 
-  const satGeom = new THREE.SphereGeometry(0.065, 12, 12);
-  geometriesToDispose.push(satGeom);
+  for (let i = 0; i < particleCount; i += 1) {
+    const seed = (i % 997) / 997;
+    seeds[i] = seed;
+    const u1 = seededUnit(i, 1);
+    const u2 = seededUnit(i, 2);
+    const u3 = seededUnit(i, 3);
 
+    // Formation 0 (All): 3 orbital micro-clouds + interconnecting filaments
+    const clusterIdx = i % 3;
+    const hub = anchors[clusterIdx];
+    const thetaAll = i * goldenAngle;
+    const phiAll = Math.acos(1 - 2 * u1);
+    const rAll = 0.56 + 0.58 * Math.pow(u2, 0.65);
+    posAll[i * 3] = hub.x + Math.sin(phiAll) * Math.cos(thetaAll) * rAll;
+    posAll[i * 3 + 1] =
+      hub.y + Math.cos(phiAll) * rAll * 0.62 + (u3 - 0.5) * 0.12;
+    posAll[i * 3 + 2] = hub.z + Math.sin(phiAll) * Math.sin(thetaAll) * rAll;
+
+    // Formation 1 (Infrastructure): 4 stacked isometric rack strata planes
+    const layer = i % 4;
+    const layerY = (layer - 1.5) * 0.42;
+    const gx = (u1 - 0.5) * 3.8;
+    const gz = (u2 - 0.5) * 1.9;
+    posInfra[i * 3] = gx * 0.92 + gz * 0.25;
+    posInfra[i * 3 + 1] = layerY + (u3 - 0.5) * 0.04;
+    posInfra[i * 3 + 2] = gz * 0.88 - gx * 0.14;
+
+    // Formation 2 (Networking): Converging hyperbolic routing wave streams
+    const stream = i % 6;
+    const tNet = u1 * 2 - 1;
+    const streamAngle = (stream / 6) * Math.PI;
+    const pinch = 0.26 + Math.pow(Math.abs(tNet), 1.45) * 0.95;
+    posNet[i * 3] = tNet * 3.1;
+    posNet[i * 3 + 1] =
+      Math.sin(tNet * 3.0 + streamAngle) * pinch * 0.72 + (u2 - 0.5) * 0.08;
+    posNet[i * 3 + 2] =
+      Math.cos(tNet * 3.0 + streamAngle) * pinch * 0.72 + (u3 - 0.5) * 0.08;
+
+    // Formation 3 (Professional): Balanced harmonic Fibonacci lattice
+    const yPro = 1 - (i / (particleCount - 1)) * 2;
+    const radiusAtY = Math.sqrt(Math.max(0, 1 - yPro * yPro));
+    const thetaPro = goldenAngle * i;
+    const rPro = 1.32 + (u1 - 0.5) * 0.12;
+    posPro[i * 3] = Math.cos(thetaPro) * radiusAtY * rPro * 1.45;
+    posPro[i * 3 + 1] = yPro * rPro * 0.85;
+    posPro[i * 3 + 2] = Math.sin(thetaPro) * radiusAtY * rPro;
+  }
+
+  const fieldGeom = new THREE.BufferGeometry();
+  fieldGeom.setAttribute('position', new THREE.BufferAttribute(posAll, 3));
+  fieldGeom.setAttribute('aPosInfra', new THREE.BufferAttribute(posInfra, 3));
+  fieldGeom.setAttribute('aPosNet', new THREE.BufferAttribute(posNet, 3));
+  fieldGeom.setAttribute('aPosPro', new THREE.BufferAttribute(posPro, 3));
+  fieldGeom.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
+  geometries.push(fieldGeom);
+
+  const initialBlending = initialPalette.isDark
+    ? THREE.AdditiveBlending
+    : THREE.NormalBlending;
+
+  const fieldMat = new THREE.ShaderMaterial({
+    vertexShader: FIELD_VERT,
+    fragmentShader: FIELD_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: initialBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uPixelRatio: { value: pixelRatio },
+      uWInfra: { value: 0 },
+      uWNet: { value: 0 },
+      uWPro: { value: 0 },
+      uPointer: { value: new THREE.Vector2(0, 0) },
+      uPrimary: { value: new THREE.Color(initialPalette.primary) },
+      uSecondary: { value: new THREE.Color(initialPalette.secondary) },
+      uIsDark: { value: initialPalette.isDark ? 1.0 : 0.0 },
+    },
+  });
+  materials.push(fieldMat);
+  shaderMaterials.push(fieldMat);
+  rootGroup.add(new THREE.Points(fieldGeom, fieldMat));
+
+  // 2. Three Volumetric GLSL Fresnel Beacons + Raycast Hit Spheres
+  const beaconGeom = new THREE.SphereGeometry(0.42, 40, 40);
+  const hitGeom = new THREE.SphereGeometry(0.68, 14, 14);
+  const hitMat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  geometries.push(beaconGeom, hitGeom);
+  materials.push(hitMat);
+
+  const beacons: BeaconNode[] = [];
   clusters.slice(0, 3).forEach((cluster, idx) => {
     const anchor = anchors[idx] ?? new THREE.Vector3(0, 0, 0);
-    const group = new THREE.Group();
-    group.position.copy(anchor);
-    constellationGroup.add(group);
+    const isSecondary = idx === 1;
+    const beaconColor = isSecondary
+      ? initialPalette.secondary
+      : initialPalette.primary;
 
-    let coreGeom: THREE.BufferGeometry;
-    if (idx === 0) {
-      coreGeom = new THREE.BoxGeometry(0.72, 0.88, 0.56);
-    } else if (idx === 1) {
-      coreGeom = new THREE.OctahedronGeometry(0.62, 0);
-    } else {
-      coreGeom = new THREE.DodecahedronGeometry(0.56, 0);
-    }
-    geometriesToDispose.push(coreGeom);
-
-    const accentColor =
-      idx === 1 ? initialPalette.secondary : initialPalette.primary;
-    const coreMat = new THREE.MeshStandardMaterial({
-      color: accentColor,
-      emissive: accentColor,
-      emissiveIntensity: initialPalette.isDark ? 0.5 : 0.25,
-      roughness: 0.3,
-      metalness: 0.72,
-      flatShading: true,
-    });
-    materialsToDispose.push(coreMat);
-
-    const coreMesh = new THREE.Mesh(coreGeom, coreMat);
-    coreMesh.userData = { clusterId: cluster.id };
-    group.add(coreMesh);
-
-    const edgesGeom = new THREE.EdgesGeometry(coreGeom);
-    geometriesToDispose.push(edgesGeom);
-    const cageMat = new THREE.LineBasicMaterial({
-      color: accentColor,
+    const beaconMat = new THREE.ShaderMaterial({
+      vertexShader: BEACON_VERT,
+      fragmentShader: BEACON_FRAG,
       transparent: true,
-      opacity: 0.85,
+      depthWrite: false,
+      blending: initialBlending,
+      uniforms: {
+        uColor: { value: new THREE.Color(beaconColor) },
+        uPrimary: { value: new THREE.Color(initialPalette.primary) },
+        uSecondary: { value: new THREE.Color(initialPalette.secondary) },
+        uBase: {
+          value: new THREE.Color(
+            initialPalette.isDark ? '#050b17' : '#e4eef6'
+          ),
+        },
+        uTime: { value: 0 },
+        uFocus: { value: 1.0 },
+        uIsDark: { value: initialPalette.isDark ? 1.0 : 0.0 },
+      },
     });
-    materialsToDispose.push(cageMat);
-    const cage = new THREE.LineSegments(edgesGeom, cageMat);
-    cage.scale.setScalar(1.24);
-    group.add(cage);
+    materials.push(beaconMat);
+    shaderMaterials.push(beaconMat);
 
-    const satellites = new THREE.Group();
-    group.add(satellites);
+    const beaconMesh = new THREE.Mesh(beaconGeom, beaconMat);
+    beaconMesh.position.copy(anchor);
+    rootGroup.add(beaconMesh);
 
-    const count = Math.max(3, cluster.skillCount);
-    const satMat = new THREE.MeshBasicMaterial({
-      color: accentColor,
-      transparent: true,
-      opacity: 0.9,
-    });
-    materialsToDispose.push(satMat);
+    const hitMesh = new THREE.Mesh(hitGeom, hitMat);
+    hitMesh.position.copy(anchor);
+    hitMesh.userData = { clusterId: cluster.id };
+    rootGroup.add(hitMesh);
 
-    for (let s = 0; s < count; s += 1) {
-      const theta = (s / count) * Math.PI * 2;
-      const sat = new THREE.Mesh(satGeom, satMat);
-      sat.position.set(
-        Math.cos(theta) * 1.05,
-        Math.sin(theta * 2) * 0.26,
-        Math.sin(theta) * 1.05
-      );
-      satellites.add(sat);
-    }
-
-    hubs.push({
+    beacons.push({
       id: cluster.id,
-      group,
-      coreMesh,
-      coreMat,
-      cageMat,
-      satMat,
-      satellites,
       anchor,
+      beaconMesh,
+      beaconMat,
+      hitMesh,
+      isSecondary,
     });
   });
 
-  // Inter-cluster fiber links
-  const linkMat = new THREE.LineBasicMaterial({
-    color: initialPalette.grid,
-    transparent: true,
-    opacity: initialPalette.isDark ? 0.7 : 0.85,
-  });
-  materialsToDispose.push(linkMat);
+  // 3. GLSL Fiber-Optic Bridges Connecting the 3 Beacons
+  const bridgeMats: THREE.ShaderMaterial[] = [];
+  for (let i = 0; i < beacons.length; i += 1) {
+    const next = beacons[(i + 1) % beacons.length];
+    if (!next || next === beacons[i]) continue;
 
-  for (let i = 0; i < hubs.length; i += 1) {
-    const next = hubs[(i + 1) % hubs.length];
-    if (!next || next === hubs[i]) continue;
-    const mid = hubs[i].anchor.clone().add(next.anchor).multiplyScalar(0.5);
-    mid.y += 0.45;
+    const mid = beacons[i].anchor
+      .clone()
+      .add(next.anchor)
+      .multiplyScalar(0.5);
+    mid.y += i === 1 ? -0.32 : 0.42;
+
     const curve = new THREE.QuadraticBezierCurve3(
-      hubs[i].anchor,
+      beacons[i].anchor,
       mid,
       next.anchor
     );
-    const bridgeGeom = new THREE.BufferGeometry().setFromPoints(
-      curve.getPoints(24)
-    );
-    geometriesToDispose.push(bridgeGeom);
-    constellationGroup.add(new THREE.Line(bridgeGeom, linkMat));
+    const segments = 48;
+    const curvePoints = curve.getPoints(segments);
+    const progress = new Float32Array(segments + 1);
+    for (let s = 0; s <= segments; s += 1) {
+      progress[s] = s / segments;
+    }
+
+    const bridgeGeom = new THREE.BufferGeometry().setFromPoints(curvePoints);
+    bridgeGeom.setAttribute('aProgress', new THREE.BufferAttribute(progress, 1));
+    geometries.push(bridgeGeom);
+
+    const bridgeMat = new THREE.ShaderMaterial({
+      vertexShader: BRIDGE_VERT,
+      fragmentShader: BRIDGE_FRAG,
+      transparent: true,
+      depthWrite: false,
+      blending: initialBlending,
+      uniforms: {
+        uPrimary: { value: new THREE.Color(initialPalette.primary) },
+        uSecondary: { value: new THREE.Color(initialPalette.secondary) },
+        uTime: { value: 0 },
+        uOffset: { value: i * 0.33 },
+        uActive: { value: 0.4 },
+        uIsDark: { value: initialPalette.isDark ? 1.0 : 0.0 },
+      },
+    });
+    materials.push(bridgeMat);
+    shaderMaterials.push(bridgeMat);
+    bridgeMats.push(bridgeMat);
+
+    rootGroup.add(new THREE.Line(bridgeGeom, bridgeMat));
   }
 
   const raycaster = new THREE.Raycaster();
@@ -204,12 +448,12 @@ export function createSkillsConstellationScene({
     if (rect.width <= 0 || rect.height <= 0) return;
     pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-    pointerHoverX = pointer.x * 0.16;
-    pointerHoverY = pointer.y * 0.08;
+    pointerHoverX = pointer.x * 0.2;
+    pointerHoverY = pointer.y * 0.1;
 
     raycaster.setFromCamera(pointer, camera);
     const hits = raycaster.intersectObjects(
-      hubs.map((h) => h.coreMesh),
+      beacons.map((b) => b.hitMesh),
       false
     );
     renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'default';
@@ -222,7 +466,7 @@ export function createSkillsConstellationScene({
     pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
     const hits = raycaster.intersectObjects(
-      hubs.map((h) => h.coreMesh),
+      beacons.map((b) => b.hitMesh),
       false
     );
     if (hits.length > 0) {
@@ -243,7 +487,7 @@ export function createSkillsConstellationScene({
       const h = Math.max(180, Math.floor(entry.contentRect.height));
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      renderer.setSize(w, h, false);
     });
     resizeObserver.observe(container);
   }
@@ -251,25 +495,48 @@ export function createSkillsConstellationScene({
   let active = true;
   let rafId = 0;
   let lastTime = performance.now();
-  let currentPalette = initialPalette;
-  const desiredCameraPos = new THREE.Vector3(0, 0.85, 6.2);
+  let elapsed = 0;
+  const desiredCameraPos = new THREE.Vector3(0, 0.72, 6.2);
   const lookTarget = new THREE.Vector3(0, 0.05, 0);
   const desiredLookTarget = new THREE.Vector3(0, 0.05, 0);
   const tmpScale = new THREE.Vector3();
 
   const renderFrame = (dt: number) => {
+    elapsed += dt;
     const focusedId = getActiveClusterId();
-    const focusedHub = hubs.find((h) => h.id === focusedId) ?? null;
+    const focusedIndex = beacons.findIndex((b) => b.id === focusedId);
+    const focusedBeacon = focusedIndex >= 0 ? beacons[focusedIndex] : null;
 
-    if (focusedHub) {
+    // Smoothly damp GPU morph weights between formations
+    const targetInfra = focusedIndex === 0 ? 1.0 : 0.0;
+    const targetNet = focusedIndex === 1 ? 1.0 : 0.0;
+    const targetPro = focusedIndex === 2 ? 1.0 : 0.0;
+
+    fieldMat.uniforms.uTime.value = elapsed;
+    fieldMat.uniforms.uWInfra.value +=
+      (targetInfra - fieldMat.uniforms.uWInfra.value) * 0.07;
+    fieldMat.uniforms.uWNet.value +=
+      (targetNet - fieldMat.uniforms.uWNet.value) * 0.07;
+    fieldMat.uniforms.uWPro.value +=
+      (targetPro - fieldMat.uniforms.uWPro.value) * 0.07;
+    (fieldMat.uniforms.uPointer.value as THREE.Vector2).lerp(
+      pointer,
+      0.08
+    );
+
+    if (focusedBeacon) {
       desiredCameraPos.set(
-        focusedHub.anchor.x * 0.55 + pointerHoverX,
-        focusedHub.anchor.y + 0.65 + pointerHoverY,
-        4.85
+        focusedBeacon.anchor.x * 0.42 + pointerHoverX,
+        focusedBeacon.anchor.y + 0.56 + pointerHoverY,
+        5.15
       );
-      desiredLookTarget.copy(focusedHub.anchor);
+      desiredLookTarget.set(
+        focusedBeacon.anchor.x * 0.55,
+        focusedBeacon.anchor.y * 0.6,
+        0
+      );
     } else {
-      desiredCameraPos.set(pointerHoverX * 1.8, 0.85 + pointerHoverY, 6.2);
+      desiredCameraPos.set(pointerHoverX * 1.6, 0.72 + pointerHoverY, 6.2);
       desiredLookTarget.set(0, 0.05, 0);
     }
 
@@ -277,27 +544,27 @@ export function createSkillsConstellationScene({
     lookTarget.lerp(desiredLookTarget, 0.08);
     camera.lookAt(lookTarget);
 
-    const baseIntensity = currentPalette.isDark ? 0.45 : 0.25;
-    const focusedIntensity = currentPalette.isDark ? 1.0 : 0.55;
-    const dimmedIntensity = currentPalette.isDark ? 0.14 : 0.08;
+    beacons.forEach((beacon) => {
+      const isFocused = focusedId === null || focusedId === beacon.id;
+      const targetScale =
+        focusedId === beacon.id ? 1.18 : isFocused ? 0.94 : 0.62;
+      const targetFocus =
+        focusedId === beacon.id ? 1.0 : isFocused ? 0.72 : 0.25;
 
-    hubs.forEach((hub, idx) => {
-      const isFocused = focusedId === null || focusedId === hub.id;
-      const targetScale = focusedId === hub.id ? 1.24 : isFocused ? 1 : 0.82;
-      hub.group.scale.lerp(
+      beacon.beaconMesh.scale.lerp(
         tmpScale.set(targetScale, targetScale, targetScale),
         0.09
       );
-      hub.coreMesh.rotation.y += dt * (0.45 + idx * 0.08);
-      hub.coreMesh.rotation.x += dt * 0.18;
-      hub.satellites.rotation.y -= dt * (0.55 - idx * 0.06);
-      hub.coreMat.emissiveIntensity =
-        focusedId === hub.id
-          ? focusedIntensity
-          : isFocused
-            ? baseIntensity
-            : dimmedIntensity;
-      hub.cageMat.opacity = isFocused ? 0.85 : 0.28;
+      beacon.beaconMat.uniforms.uTime.value = elapsed;
+      beacon.beaconMat.uniforms.uFocus.value +=
+        (targetFocus - beacon.beaconMat.uniforms.uFocus.value) * 0.09;
+    });
+
+    bridgeMats.forEach((mat) => {
+      mat.uniforms.uTime.value = elapsed;
+      const targetActive = focusedId !== null ? 0.85 : 0.4;
+      mat.uniforms.uActive.value +=
+        (targetActive - mat.uniforms.uActive.value) * 0.08;
     });
 
     renderer.render(scene, camera);
@@ -308,7 +575,6 @@ export function createSkillsConstellationScene({
   const animate = (now: number) => {
     if (!active) return;
     rafId = window.requestAnimationFrame(animate);
-
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
     renderFrame(dt);
@@ -329,17 +595,35 @@ export function createSkillsConstellationScene({
       }
     },
     setPalette(palette: ScenePalette) {
-      currentPalette = palette;
-      keyLight.color.set(palette.primary);
-      fillLight.color.set(palette.secondary);
-      linkMat.color.set(palette.grid);
-      linkMat.opacity = palette.isDark ? 0.7 : 0.85;
-      hubs.forEach((hub, idx) => {
-        const c = idx === 1 ? palette.secondary : palette.primary;
-        hub.coreMat.color.set(c);
-        hub.coreMat.emissive.set(c);
-        hub.cageMat.color.set(c);
-        hub.satMat.color.set(c);
+      const isDarkVal = palette.isDark ? 1.0 : 0.0;
+      const blending = palette.isDark
+        ? THREE.AdditiveBlending
+        : THREE.NormalBlending;
+
+      shaderMaterials.forEach((mat) => {
+        if (mat.blending !== blending) {
+          mat.blending = blending;
+          mat.needsUpdate = true;
+        }
+        if (mat.uniforms.uPrimary) {
+          (mat.uniforms.uPrimary.value as THREE.Color).set(palette.primary);
+        }
+        if (mat.uniforms.uSecondary) {
+          (mat.uniforms.uSecondary.value as THREE.Color).set(
+            palette.secondary
+          );
+        }
+        if (mat.uniforms.uIsDark) {
+          mat.uniforms.uIsDark.value = isDarkVal;
+        }
+      });
+
+      beacons.forEach((beacon) => {
+        const c = beacon.isSecondary ? palette.secondary : palette.primary;
+        (beacon.beaconMat.uniforms.uColor.value as THREE.Color).set(c);
+        (beacon.beaconMat.uniforms.uBase.value as THREE.Color).set(
+          palette.isDark ? '#050b17' : '#e4eef6'
+        );
       });
     },
     dispose() {
@@ -350,8 +634,8 @@ export function createSkillsConstellationScene({
       resizeObserver?.disconnect();
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('click', onClick);
-      for (const g of geometriesToDispose) g.dispose();
-      for (const m of materialsToDispose) m.dispose();
+      for (const g of geometries) g.dispose();
+      for (const m of materials) m.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     },
@@ -397,14 +681,17 @@ function ConstellationFallback({
                 cy={pt.y}
                 r="26"
                 stroke="currentColor"
-                strokeOpacity="0.35"
+                strokeOpacity="0.32"
                 className={idx === 1 ? 'text-secondary' : 'text-primary'}
               />
               <circle
                 cx={pt.x}
                 cy={pt.y}
-                r="9"
+                r="8"
                 fill="currentColor"
+                fillOpacity="0.25"
+                stroke="currentColor"
+                strokeWidth="1.4"
                 className={idx === 1 ? 'text-secondary' : 'text-primary'}
               />
             </g>
@@ -416,9 +703,8 @@ function ConstellationFallback({
 }
 
 /**
- * Interactive Three.js 3D Topology Constellation displaying three distinct
- * infrastructure/networking/professional hubs with orbiting skill nodes and
- * smooth camera focus transitions.
+ * GPU-morphed GLSL particle topology field and volumetric Fresnel shader beacons
+ * representing Core Capabilities clusters with interactive click focus.
  */
 export function SkillsConstellation3D({
   clusters,
