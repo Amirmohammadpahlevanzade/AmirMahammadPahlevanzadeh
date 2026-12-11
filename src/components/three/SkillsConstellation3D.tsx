@@ -526,13 +526,13 @@ export function createSkillsConstellationScene({
 
     if (focusedBeacon) {
       desiredCameraPos.set(
-        focusedBeacon.anchor.x * 0.42 + pointerHoverX,
+        focusedBeacon.anchor.x * 0.16 + pointerHoverX,
         focusedBeacon.anchor.y + 0.56 + pointerHoverY,
-        5.15
+        5.65
       );
       desiredLookTarget.set(
-        focusedBeacon.anchor.x * 0.55,
-        focusedBeacon.anchor.y * 0.6,
+        focusedBeacon.anchor.x * 0.14,
+        focusedBeacon.anchor.y * 0.45,
         0
       );
     } else {

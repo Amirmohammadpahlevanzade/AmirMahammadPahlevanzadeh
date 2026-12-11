@@ -110,9 +110,10 @@ const HALO_FRAG = /* glsl */ `
   void main() {
     vec3 N = normalize(vNormalWorld);
     vec3 V = normalize(vViewDir);
-    float rim = pow(clamp(0.62 - dot(N, V), 0.0, 1.0), 3.6);
+    float ndv = clamp(-dot(N, V), 0.0, 1.0);
+    float rim = pow(ndv, 3.0);
     vec3 col = mix(uSecondary, uPrimary, 0.6);
-    float alpha = rim * (uIsDark > 0.5 ? 0.55 : 0.24);
+    float alpha = rim * (uIsDark > 0.5 ? 0.52 : 0.22);
     gl_FragColor = vec4(col, alpha);
   }
 `;

@@ -11,15 +11,24 @@ describe('SkillsConstellation3D shader scene', () => {
   it('builds a GLSL topology shader field, volumetric beacons, and syncs shader uniforms on setPalette', () => {
     const fakeCanvas = document.createElement('canvas');
     const createdScenes: THREE.Scene[] = [];
+    let latestCamera: THREE.PerspectiveCamera | null = null;
+    const rafCallbacks: FrameRequestCallback[] = [];
+
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
 
     const mockRenderer = {
       domElement: fakeCanvas,
       setPixelRatio: vi.fn(),
       setSize: vi.fn(),
-      render: vi.fn((scene: THREE.Scene) => {
+      render: vi.fn((scene: THREE.Scene, camera: THREE.PerspectiveCamera) => {
         if (!createdScenes.includes(scene)) {
           createdScenes.push(scene);
         }
+        latestCamera = camera;
       }),
       dispose: vi.fn(),
     } as unknown as THREE.WebGLRenderer;
@@ -32,10 +41,20 @@ describe('SkillsConstellation3D shader scene', () => {
         { id: 'net', title: 'Networking', skillCount: 7 },
         { id: 'pro', title: 'Professional', skillCount: 6 },
       ],
-      getActiveClusterId: () => 'net',
+      getActiveClusterId: () => 'infra',
       onSelectCluster: vi.fn(),
       createRenderer: () => mockRenderer,
     });
+
+    // Run 60 animation steps to converge camera framing for leftmost 'infra' cluster
+    for (let f = 1; f <= 60; f += 1) {
+      const cb = rafCallbacks.shift();
+      cb?.(f * 16);
+    }
+
+    expect(latestCamera).not.toBeNull();
+    expect(latestCamera!.position.z).toBeGreaterThanOrEqual(5.5);
+    expect(Math.abs(latestCamera!.position.x)).toBeLessThanOrEqual(0.65);
 
     const scene = createdScenes[0];
     expect(scene).toBeDefined();

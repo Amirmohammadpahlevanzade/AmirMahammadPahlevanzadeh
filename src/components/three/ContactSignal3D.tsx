@@ -60,11 +60,13 @@ const RIBBON_FRAG = /* glsl */ `
   varying float vElev;
 
   void main() {
-    // 2D Gaussian edge fade so ribbon borders dissolve invisibly into the card
+    // 2D Gaussian + boundary smoothstep fade so ribbon borders dissolve to exact 0
     vec2 centered = (vUv - 0.5) * 2.0;
     float maskX = exp(-centered.x * centered.x * 3.2);
     float maskY = exp(-centered.y * centered.y * 4.4);
-    float edgeMask = maskX * maskY;
+    float boundX = smoothstep(1.0, 0.72, abs(centered.x));
+    float boundY = smoothstep(1.0, 0.72, abs(centered.y));
+    float edgeMask = maskX * maskY * boundX * boundY;
 
     // Fine contour isolines + subtle traveling harmonic crest
     float iso = 0.5 + 0.5 * cos(vElev * 28.0 - uTime * 1.1);
@@ -107,7 +109,7 @@ const STREAM_VERT = /* glsl */ `
     float radial = exp(-dot(pos.xy * vec2(0.32, 0.72), pos.xy * vec2(0.32, 0.72)));
     pos.z += (wave + sub) * (0.45 + 0.55 * radial) + 0.06;
 
-    float edgeX = exp(-(pos.x / 2.2) * (pos.x / 2.2));
+    float edgeX = exp(-(pos.x / 2.2) * (pos.x / 2.2)) * smoothstep(3.1, 2.3, abs(pos.x));
     vFade = edgeX;
 
     vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);

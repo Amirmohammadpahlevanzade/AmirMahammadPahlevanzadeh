@@ -82,6 +82,20 @@ describe('ContactSignal3D shader scene', () => {
       shaderMaterials.every((mat) => mat.blending === THREE.NormalBlending)
     ).toBe(true);
 
+    const ribbonShaders = shaderMaterials.filter((mat) =>
+      mat.fragmentShader.includes('edgeMask')
+    );
+    expect(ribbonShaders.length).toBe(3);
+    expect(
+      ribbonShaders.every((mat) => mat.fragmentShader.includes('smoothstep(1.0'))
+    ).toBe(true);
+
+    const streamShaders = shaderMaterials.filter((mat) =>
+      mat.vertexShader.includes('shiftedX')
+    );
+    expect(streamShaders.length).toBe(1);
+    expect(streamShaders[0].vertexShader).toContain('smoothstep(3.1');
+
     handle.dispose();
   });
 });

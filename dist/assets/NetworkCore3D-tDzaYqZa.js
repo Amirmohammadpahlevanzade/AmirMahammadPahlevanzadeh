@@ -1,4 +1,4 @@
-import{a as e,i as t,o as n}from"./index-ydYrdQ8E.js";import{_ as r,a as i,b as a,c as o,f as s,g as c,h as l,i as ee,l as u,m as d,n as te,o as ne,r as f,s as re,t as p,u as m,v as h,x as g,y as ie}from"./Scene3DCanvas-xaE-u0KD.js";var _=n(e(),1),v=t(),ae=`
+import{a as e,i as t,o as n}from"./index-fnYA_yxW.js";import{_ as r,a as i,b as a,c as o,f as s,g as c,h as l,i as ee,l as u,m as d,n as te,o as ne,r as f,s as re,t as p,u as m,v as h,x as g,y as ie}from"./Scene3DCanvas-lDD0_Fuo.js";var _=n(e(),1),v=t(),ae=`
   varying vec3 vNormalWorld;
   varying vec3 vViewDir;
   varying vec3 vLocalPos;
@@ -71,9 +71,10 @@ import{a as e,i as t,o as n}from"./index-ydYrdQ8E.js";import{_ as r,a as i,b as 
   void main() {
     vec3 N = normalize(vNormalWorld);
     vec3 V = normalize(vViewDir);
-    float rim = pow(clamp(0.62 - dot(N, V), 0.0, 1.0), 3.6);
+    float ndv = clamp(-dot(N, V), 0.0, 1.0);
+    float rim = pow(ndv, 3.0);
     vec3 col = mix(uSecondary, uPrimary, 0.6);
-    float alpha = rim * (uIsDark > 0.5 ? 0.55 : 0.24);
+    float alpha = rim * (uIsDark > 0.5 ? 0.52 : 0.22);
     gl_FragColor = vec4(col, alpha);
   }
 `,le=`

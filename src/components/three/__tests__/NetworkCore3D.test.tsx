@@ -57,10 +57,11 @@ describe('NetworkCore3D shader scene', () => {
     expect(pointCount).toBeGreaterThanOrEqual(2500);
     expect(shaderMaterials.length).toBeGreaterThanOrEqual(3);
 
-    const hasBackSideHalo = shaderMaterials.some(
+    const haloMaterial = shaderMaterials.find(
       (mat) => mat.side === THREE.BackSide
     );
-    expect(hasBackSideHalo).toBe(true);
+    expect(haloMaterial).toBeDefined();
+    expect(haloMaterial?.fragmentShader).toContain('-dot(');
 
     const lightPalette = getScenePalette('light');
     handle.setPalette?.(lightPalette);
