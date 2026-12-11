@@ -32,7 +32,7 @@ jobs:
 
       - name: Build
         env:
-          VITE_SITE_URL: https://amirmohammadpahlevanzadeh.ir
+          VITE_SITE_URL: https://ampahlevanzadeh.ir
         run: npm run build
 
       - name: Upload Pages artifact
