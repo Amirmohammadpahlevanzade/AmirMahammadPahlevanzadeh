@@ -1,13 +1,52 @@
+import * as React from 'react';
 import { Building2, Calendar, MapPin } from 'lucide-react';
+import {
+  motion,
+  useReducedMotion,
+  useScroll,
+  useSpring,
+  useTransform,
+} from 'motion/react';
 import { SectionHeading } from '@/components/layout/SectionHeading';
 import { FadeIn } from '@/components/ui/FadeIn';
-import { experienceContent } from '@/content/experience';
+import { TiltCard3D } from '@/components/ui/TiltCard3D';
+import { useLanguage } from '@/components/providers/LanguageProvider';
+import { getExperienceContent } from '@/content/experience';
+import { cn } from '@/lib/utils';
+
+function formatNodeIndex(index: number, language: 'en' | 'fa'): string {
+  const num = index + 1;
+  if (language === 'fa') {
+    const persianDigits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+    const localized = String(num)
+      .padStart(2, '0')
+      .replace(/\d/g, (digit) => persianDigits[Number(digit)] ?? digit);
+    return `NODE // ${localized}`;
+  }
+  return `NODE // ${String(num).padStart(2, '0')}`;
+}
 
 /**
- * Experience section presenting work history along an architectural
- * vertical timeline driven strictly by /content/experience.ts.
+ * Experience section presenting work history along a scroll-driven 3D
+ * packet-trace timeline with TiltCard3D modules driven strictly by /content/experience.ts.
  */
 export function Experience() {
+  const { language } = useLanguage();
+  const experienceContent = getExperienceContent(language);
+  const prefersReducedMotion = useReducedMotion();
+  const timelineRef = React.useRef<HTMLDivElement | null>(null);
+
+  const { scrollYProgress } = useScroll({
+    target: timelineRef,
+    offset: ['start 75%', 'end 65%'],
+  });
+  const smoothProgress = useSpring(scrollYProgress, {
+    stiffness: 180,
+    damping: 28,
+    restDelta: 0.001,
+  });
+  const packetTop = useTransform(smoothProgress, [0, 1], ['2%', '96%']);
+
   return (
     <section
       id="experience"
@@ -23,12 +62,32 @@ export function Experience() {
           headingId="experience-heading"
         />
 
-        <div className="relative pl-6 sm:pl-8">
-          {/* Vertical architectural timeline rail */}
+        <div ref={timelineRef} className="relative ps-7 sm:ps-10">
+          {/* Base timeline rail */}
           <div
-            className="absolute bottom-2 left-[7px] top-2 w-px bg-border-strong sm:left-[9px]"
+            className="absolute bottom-2 start-[8px] top-2 w-px bg-border-strong sm:start-[11px]"
             aria-hidden="true"
           />
+
+          {/* Scroll-driven glowing packet-trace beam */}
+          <motion.div
+            aria-hidden="true"
+            style={
+              prefersReducedMotion
+                ? { scaleY: 1 }
+                : { scaleY: smoothProgress }
+            }
+            className="absolute bottom-2 start-[8px] top-2 w-px origin-top bg-gradient-to-b from-primary via-secondary to-primary shadow-[0_0_12px_var(--primary)] sm:start-[11px]"
+          />
+
+          {/* Traveling light packet along the spine */}
+          {!prefersReducedMotion && (
+            <motion.span
+              aria-hidden="true"
+              style={{ top: packetTop }}
+              className="pointer-events-none absolute start-[5px] z-10 h-2 w-2 -translate-y-1/2 rounded-full bg-primary shadow-[0_0_14px_3px_var(--primary)] sm:start-[8px]"
+            />
+          )}
 
           <ol className="space-y-8">
             {experienceContent.entries.map((entry, idx) => {
@@ -39,75 +98,58 @@ export function Experience() {
 
               return (
                 <li key={entry.id} className="relative">
-                  {/* Timeline node marker */}
+                  {/* Timeline node marker with sonar ring for active role */}
                   <span
                     aria-hidden="true"
-                    className={
+                    className={cn(
+                      'absolute -start-7 top-7 flex h-4 w-4 items-center justify-center rounded-full border bg-background sm:-start-10 sm:h-6 sm:w-6',
                       entry.isCurrent
-                        ? 'absolute -left-6 top-7 flex h-4 w-4 items-center justify-center rounded-full border border-primary bg-background sm:-left-8 sm:h-5 sm:w-5'
-                        : 'absolute -left-6 top-7 flex h-4 w-4 items-center justify-center rounded-full border border-border-strong bg-background sm:-left-8 sm:h-5 sm:w-5'
-                    }
+                        ? 'border-primary shadow-[0_0_16px_-2px_var(--primary)]'
+                        : 'border-border-strong'
+                    )}
                   >
+                    {entry.isCurrent && !prefersReducedMotion ? (
+                      <span className="absolute inset-0 animate-ping rounded-full bg-primary/40" />
+                    ) : null}
                     <span
-                      className={
+                      className={cn(
+                        'relative h-1.5 w-1.5 rounded-full sm:h-2 sm:w-2',
                         entry.isCurrent
-                          ? 'h-1.5 w-1.5 rounded-full bg-primary sm:h-2 sm:w-2'
-                          : 'h-1.5 w-1.5 rounded-full bg-muted-foreground/60 sm:h-2 sm:w-2'
-                      }
+                          ? 'bg-primary'
+                          : 'bg-muted-foreground/60'
+                      )}
                     />
                   </span>
 
-                  <FadeIn delay={idx * 0.06} yOffset={12}>
-                    <article className="rounded-xl border border-border bg-surface/80 p-6 backdrop-blur-xs transition-colors duration-200 hover:border-border-strong">
-                      {/* Header: Role, Company & Period */}
-                      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                        <div className="space-y-1.5">
-                          <h3 className="font-display text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-                            {entry.role}
-                          </h3>
+                  <FadeIn delay={idx * 0.06} yOffset={14}>
+                    <TiltCard3D
+                      as="article"
+                      maxTiltDeg={4}
+                      glowAccent={entry.isCurrent ? 'primary' : 'secondary'}
+                      className={cn(
+                        'glass-panel holo-border rounded-2xl border p-6 transition-colors duration-200 sm:p-7',
+                        entry.isCurrent
+                          ? 'border-primary/35 hover:border-primary/60'
+                          : 'border-border hover:border-border-strong'
+                      )}
+                    >
+                      {/* Top Telemetry Bar: Node Index & Period */}
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border/80 pb-3.5">
+                        <span
+                          dir="ltr"
+                          className="inline-flex items-center gap-2 font-mono text-[11px] font-medium tracking-wider text-primary tabular-nums"
+                        >
+                          <span
+                            className={cn(
+                              'h-1.5 w-1.5 rounded-xs',
+                              entry.isCurrent ? 'bg-primary' : 'bg-secondary'
+                            )}
+                            aria-hidden="true"
+                          />
+                          <span>{formatNodeIndex(idx, language)}</span>
+                        </span>
 
-                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted-foreground">
-                            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                              <Building2
-                                className="h-3.5 w-3.5 text-primary"
-                                aria-hidden="true"
-                              />
-                              <span>{entry.company}</span>
-                            </span>
-
-                            {metadataParts.length > 0 ? (
-                              <>
-                                <span
-                                  aria-hidden="true"
-                                  className="text-border-strong"
-                                >
-                                  &middot;
-                                </span>
-                                <span>{metadataParts.join(' · ')}</span>
-                              </>
-                            ) : null}
-
-                            {entry.location ? (
-                              <>
-                                <span
-                                  aria-hidden="true"
-                                  className="text-border-strong"
-                                >
-                                  &middot;
-                                </span>
-                                <span className="inline-flex items-center gap-1">
-                                  <MapPin
-                                    className="h-3.5 w-3.5 text-muted-foreground/80"
-                                    aria-hidden="true"
-                                  />
-                                  <span>{entry.location}</span>
-                                </span>
-                              </>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-muted-foreground tabular-nums sm:text-right">
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs text-muted-foreground tabular-nums">
                           <span className="inline-flex items-center gap-1.5">
                             <Calendar
                               className="h-3.5 w-3.5 text-muted-foreground/80"
@@ -129,6 +171,37 @@ export function Experience() {
                           ) : null}
 
                           {entry.isCurrent ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary-soft px-2.5 py-0.5 text-[11px] font-medium text-primary">
+                              <span
+                                className="h-1.5 w-1.5 rounded-full bg-primary"
+                                aria-hidden="true"
+                              />
+                              <span>{experienceContent.currentBadgeLabel}</span>
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      {/* Role & Organization Metadata */}
+                      <div className="space-y-2">
+                        <h3 className="font-display text-lg font-bold tracking-tight text-foreground sm:text-xl">
+                          {entry.role}
+                        </h3>
+
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-muted-foreground">
+                          <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-elevated/80 px-2.5 py-0.5 font-medium text-foreground">
+                            <Building2
+                              className="h-3.5 w-3.5 text-primary"
+                              aria-hidden="true"
+                            />
+                            <span>{entry.company}</span>
+                          </span>
+
+                          {metadataParts.length > 0 ? (
+                            <span>{metadataParts.join(' · ')}</span>
+                          ) : null}
+
+                          {entry.location ? (
                             <>
                               <span
                                 aria-hidden="true"
@@ -136,38 +209,60 @@ export function Experience() {
                               >
                                 &middot;
                               </span>
-                              <span className="font-medium text-primary">
-                                {experienceContent.currentBadgeLabel}
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin
+                                  className="h-3.5 w-3.5 text-muted-foreground/80"
+                                  aria-hidden="true"
+                                />
+                                <span>{entry.location}</span>
                               </span>
                             </>
                           ) : null}
                         </div>
                       </div>
 
-                      {/* Optional description (rendered strictly when provided) */}
+                      {/* Optional description */}
                       {entry.description ? (
-                        <p className="mt-4 max-w-3xl text-sm leading-relaxed text-muted-foreground sm:text-[0.9375rem]">
+                        <p className="mt-4 max-w-3xl text-sm leading-relaxed text-foreground/85 sm:text-[0.9375rem]">
                           {entry.description}
                         </p>
+                      ) : null}
+
+                      {/* Optional highlights list */}
+                      {entry.highlights && entry.highlights.length > 0 ? (
+                        <ul className="mt-3.5 max-w-3xl space-y-2 text-sm leading-relaxed text-muted-foreground sm:text-[0.9375rem]">
+                          {entry.highlights.map((item) => (
+                            <li
+                              key={item}
+                              className="flex items-start gap-2.5 transition-colors hover:text-foreground"
+                            >
+                              <span
+                                className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary/80"
+                                aria-hidden="true"
+                              />
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
                       ) : null}
 
                       {/* Skills list */}
                       {entry.skills.length > 0 ? (
                         <ul
-                          aria-label={`Skills used at ${entry.company}`}
-                          className="mt-5 flex flex-wrap gap-2 border-t border-border pt-4"
+                          aria-label={`${experienceContent.skillsUsedLabelPrefix} ${entry.company}`}
+                          className="mt-5 flex flex-wrap gap-2 border-t border-border/80 pt-4"
                         >
                           {entry.skills.map((skill) => (
                             <li
                               key={skill}
-                              className="rounded-md border border-border bg-surface-elevated/70 px-2.5 py-1 font-mono text-xs text-foreground"
+                              className="rounded-lg border border-border bg-background/70 px-3 py-1 font-mono text-xs text-foreground transition-colors hover:border-primary/45 hover:text-primary"
                             >
                               {skill}
                             </li>
                           ))}
                         </ul>
                       ) : null}
-                    </article>
+                    </TiltCard3D>
                   </FadeIn>
                 </li>
               );
