@@ -20,6 +20,13 @@ const GROUP_ICONS: Record<SkillGroupIconName, typeof Server> = {
 
 const TIER_CODES = ['L1', 'L2', 'L3'] as const;
 const TIER_CODES_FA = ['لایه ۱', 'لایه ۲', 'لایه ۳'] as const;
+const PERSIAN_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'] as const;
+
+function formatCount(count: number, isFa: boolean): string {
+  const padded = String(count).padStart(2, '0');
+  if (!isFa) return padded;
+  return padded.replace(/\d/g, (digit) => PERSIAN_DIGITS[Number(digit)] ?? digit);
+}
 
 /**
  * Skills section implementing an asymmetric 12-column Interactive 3-Tier
@@ -188,9 +195,9 @@ export function Skills() {
                       type="button"
                       onClick={handleClearSelection}
                       aria-label={isFa ? 'پاک کردن انتخاب لایه' : 'Reset layer'}
-                      className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-border bg-surface-elevated/80 text-muted-foreground transition-colors hover:border-primary/45 hover:text-foreground"
+                      className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-border bg-surface-elevated/80 text-muted-foreground transition-colors hover:border-primary/45 hover:text-foreground"
                     >
-                      <X className="h-3 w-3" aria-hidden="true" />
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   )}
                 </div>
@@ -221,7 +228,7 @@ export function Skills() {
               </div>
 
               {/* Bottom 3-Tier Interactive Legend (aligned L1 -> L2 -> L3) */}
-              <div className="grid grid-cols-3 divide-x divide-border/75 border-t border-border/80 bg-background/50 rtl:divide-x-reverse">
+              <div className="grid grid-cols-3 divide-x divide-border/75 border-t border-border/80 bg-background/50">
                 {skillsContent.groups.map((group, idx) => {
                   const isSelected = activeLayerId === group.id;
                   const isHovered = hoveredLayerId === group.id;
@@ -232,9 +239,16 @@ export function Skills() {
                     <button
                       key={group.id}
                       type="button"
+                      aria-pressed={isSelected}
                       onClick={() => toggleLayerSelection(group.id)}
                       onMouseEnter={() => setHoveredLayerId(group.id)}
                       onMouseLeave={() =>
+                        setHoveredLayerId((prev) =>
+                          prev === group.id ? null : prev
+                        )
+                      }
+                      onFocus={() => setHoveredLayerId(group.id)}
+                      onBlur={() =>
                         setHoveredLayerId((prev) =>
                           prev === group.id ? null : prev
                         )
@@ -256,10 +270,10 @@ export function Skills() {
                           {tierLabels[idx]}
                         </span>
                         <span
-                          dir="ltr"
+                          dir={isFa ? undefined : 'ltr'}
                           className="font-mono text-[10px] text-muted-foreground tabular-nums"
                         >
-                          {String(group.skills.length).padStart(2, '0')}
+                          {formatCount(group.skills.length, isFa)}
                         </span>
                       </div>
                       <span className="line-clamp-1 text-[11px] font-medium text-foreground">
@@ -300,9 +314,8 @@ export function Skills() {
                         prev === group.id ? null : prev
                       )
                     }
-                    onClick={() => toggleLayerSelection(group.id)}
                     className={cn(
-                      'glass-panel holo-border w-full cursor-pointer rounded-2xl border p-5 transition-all duration-300 sm:p-6',
+                      'glass-panel holo-border w-full rounded-2xl border p-5 transition-all duration-300 sm:p-6',
                       isFocused
                         ? idx === 1
                           ? 'border-secondary/65 shadow-[0_0_28px_-14px_var(--secondary)]'
@@ -350,13 +363,47 @@ export function Skills() {
                           </h3>
                         </div>
 
-                        <span
-                          dir="ltr"
-                          className="rounded-full border border-border/80 bg-background/60 px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground tabular-nums"
-                        >
-                          {String(group.skills.length).padStart(2, '0')}{' '}
-                          {isFa ? 'مهارت' : 'SKILLS'}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span
+                            dir={isFa ? undefined : 'ltr'}
+                            className="rounded-full border border-border/80 bg-background/60 px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground tabular-nums"
+                          >
+                            {`${formatCount(group.skills.length, isFa)} ${isFa ? 'مهارت' : 'SKILLS'}`}
+                          </span>
+
+                          <button
+                            type="button"
+                            aria-pressed={isFocused}
+                            aria-label={
+                              isFa
+                                ? `تمرکز روی لایه ${group.title}`
+                                : `Focus tier ${group.title}`
+                            }
+                            onClick={() => toggleLayerSelection(group.id)}
+                            onFocus={() => setHoveredLayerId(group.id)}
+                            onBlur={() =>
+                              setHoveredLayerId((prev) =>
+                                prev === group.id ? null : prev
+                              )
+                            }
+                            className={cn(
+                              'rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                              isFocused
+                                ? idx === 1
+                                  ? 'border-secondary/50 bg-secondary-soft text-secondary'
+                                  : 'border-primary/50 bg-primary-soft text-primary'
+                                : 'border-border bg-surface-elevated/70 text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                            )}
+                          >
+                            {isFocused
+                              ? isFa
+                                ? 'متمرکز'
+                                : 'Focused'
+                              : isFa
+                                ? 'تمرکز'
+                                : 'Focus'}
+                          </button>
+                        </div>
                       </div>
 
                       {/* Skill Chips Matrix */}

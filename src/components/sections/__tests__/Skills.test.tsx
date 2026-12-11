@@ -5,7 +5,7 @@ import { Skills } from '@/components/sections/Skills';
 import { skillsContent, skillsContentFa } from '@/content/skills';
 
 describe('Skills section', () => {
-  it('renders all 3 tier groups, L1-L3 markers, and verified skills in English', () => {
+  it('renders all 3 tier groups, L1-L3 markers, and all 20 verified skills in English', () => {
     render(<Skills />);
 
     expect(
@@ -16,18 +16,17 @@ describe('Skills section', () => {
       expect(
         screen.getByRole('heading', { name: group.title })
       ).toBeInTheDocument();
+      for (const skill of group.skills) {
+        expect(screen.getByText(skill)).toBeInTheDocument();
+      }
     }
 
     expect(screen.getAllByText('L1').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('L2').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('L3').length).toBeGreaterThanOrEqual(1);
-
-    expect(screen.getByText('Windows Server')).toBeInTheDocument();
-    expect(screen.getByText('MikroTik RouterOS')).toBeInTheDocument();
-    expect(screen.getByText('Problem Solving')).toBeInTheDocument();
   });
 
-  it('synchronizes tier filter tabs, hover state, active readout, and 3D stack viewport', async () => {
+  it('synchronizes tier filter tabs, keyboard-accessible card/legend focus toggles, reset button, and 3D viewport', async () => {
     render(<Skills />);
 
     const allButton = screen.getByRole('button', { name: 'All' });
@@ -46,21 +45,47 @@ describe('Skills section', () => {
       .closest('article');
     expect(infrastructureCard).not.toBeNull();
 
+    // Hover highlights without stealing active selection
     fireEvent.mouseEnter(infrastructureCard as HTMLElement);
     expect(infrastructureCard).toHaveAttribute('data-highlighted', 'true');
     expect(readout).toHaveTextContent('Infrastructure & Systems');
     fireEvent.mouseLeave(infrastructureCard as HTMLElement);
     expect(readout).toHaveTextContent('3 Tiers Active');
 
-    fireEvent.click(networkingButton);
+    // Keyboard-accessible aria-pressed focus toggle inside Bento card
+    const focusToggleBtn = screen.getByRole('button', {
+      name: /Focus tier Infrastructure & Systems/i,
+    });
+    expect(focusToggleBtn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(focusToggleBtn);
+    expect(focusToggleBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(infrastructureCard).toHaveAttribute('data-active', 'true');
+
+    // All 20 skills remain rendered in DOM when filtered
+    for (const group of skillsContent.groups) {
+      for (const skill of group.skills) {
+        expect(screen.getByText(skill)).toBeInTheDocument();
+      }
+    }
+
+    // Bottom legend button carries aria-pressed and switches active layer
+    const networkingLegendBtn = screen.getByRole('button', {
+      name: /L2.*Networking & Support/i,
+    });
+    fireEvent.click(networkingLegendBtn);
+    expect(networkingLegendBtn).toHaveAttribute('aria-pressed', 'true');
     expect(networkingButton).toHaveAttribute('aria-pressed', 'true');
-    expect(allButton).toHaveAttribute('aria-pressed', 'false');
     expect(readout).toHaveTextContent('Networking & Support');
 
     const networkingCard = screen
       .getByRole('heading', { name: 'Networking & Support' })
       .closest('article');
     expect(networkingCard).toHaveAttribute('data-active', 'true');
+
+    // Reset button clears active selection
+    fireEvent.click(screen.getByRole('button', { name: 'Reset layer' }));
+    expect(allButton).toHaveAttribute('aria-pressed', 'true');
+    expect(readout).toHaveTextContent('3 Tiers Active');
 
     await waitFor(() => {
       expect(
@@ -69,7 +94,7 @@ describe('Skills section', () => {
     });
   });
 
-  it('renders Persian RTL copy, localized tier markers, and localized stack tabs', async () => {
+  it('renders Persian RTL copy, Persian-numeral counts, and localized stack tabs', async () => {
     render(
       <LanguageProvider initialLanguage="fa">
         <Skills />
@@ -90,6 +115,8 @@ describe('Skills section', () => {
     expect(screen.getAllByText('لایه ۱').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('لایه ۲').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('لایه ۳').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('۰۷ مهارت').length).toBe(2);
+    expect(screen.getByText('۰۶ مهارت')).toBeInTheDocument();
 
     await waitFor(() => {
       expect(

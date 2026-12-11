@@ -91,18 +91,36 @@ const PLATE_FRAG = /* glsl */ `
     float nodeDot = 1.0 - smoothstep(0.04, 0.11, length(fract(gridUv) - 0.5));
     grid += nodeDot * 0.22;
 
+    // Internal corner telemetry L-bracket ticks inside box bounds
+    vec2 cornerCoord = abs(p) - vec2(1.28, 0.71);
+    float tickH = (1.0 - smoothstep(0.0, 0.018, abs(cornerCoord.y))) *
+      step(-0.09, cornerCoord.x) * step(cornerCoord.x, 0.02);
+    float tickV = (1.0 - smoothstep(0.0, 0.018, abs(cornerCoord.x))) *
+      step(-0.09, cornerCoord.y) * step(cornerCoord.y, 0.02);
+    float cornerTick = max(tickH, tickV) * 0.58;
+
     // Subtle animated diagonal optical sweep
     float sweepCoord = vUv.x * 0.7 + vUv.y * 0.45 - fract(uTime * 0.12) * 1.8 + 0.35;
     float sweep = exp(-sweepCoord * sweepCoord * 28.0) * 0.22;
 
     vec3 accent = mix(uAccent, mix(uPrimary, uSecondary, 0.5), 0.22);
-    vec3 col = mix(uBase, accent, innerRim * (0.55 + 0.45 * uFocus));
-    col += accent * grid * (0.45 + 0.65 * uFocus);
-    col += accent * borderLine * (0.75 + 0.85 * uFocus);
-    col += mix(accent, vec3(1.0), uIsDark > 0.5 ? 0.35 : 0.08) * sweep * uFocus;
+    vec3 col;
+    if (uIsDark > 0.5) {
+      col = mix(uBase, accent, innerRim * (0.55 + 0.45 * uFocus));
+      col += accent * grid * (0.45 + 0.65 * uFocus);
+      col += accent * borderLine * (0.75 + 0.85 * uFocus);
+      col += accent * cornerTick * (0.65 + 0.75 * uFocus);
+      col += mix(accent, vec3(1.0), 0.35) * sweep * uFocus;
+    } else {
+      col = mix(uBase, accent, innerRim * (0.38 + 0.32 * uFocus));
+      col = mix(col, accent, clamp(grid * (0.55 + 0.70 * uFocus), 0.0, 0.82));
+      col = mix(col, accent, clamp(borderLine * (0.68 + 0.32 * uFocus), 0.0, 0.96));
+      col = mix(col, accent, clamp(cornerTick * (0.72 + 0.28 * uFocus), 0.0, 0.96));
+      col = mix(col, accent * 0.85, clamp(sweep * uFocus * 0.65, 0.0, 0.45));
+    }
 
-    float fillAlpha = uIsDark > 0.5 ? 0.24 : 0.42;
-    float strokeAlpha = borderLine * mix(0.45, 0.98, uFocus);
+    float fillAlpha = uIsDark > 0.5 ? 0.24 : 0.38;
+    float strokeAlpha = max(borderLine, cornerTick) * mix(0.45, 0.98, uFocus);
     float alpha = shapeMask * max(fillAlpha * mix(0.45, 1.0, uFocus) + grid * 0.35 * uFocus, strokeAlpha);
 
     gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
@@ -163,10 +181,16 @@ export function createInfrastructureStackScene({
   const height = Math.max(260, container.clientHeight || 380);
   const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 
+  const computeCamDistScale = (w: number, h: number) => {
+    const aspect = w / Math.max(1, h);
+    return aspect < 1.1 ? 1.1 / Math.max(aspect, 0.72) : 1.0;
+  };
+  let camDistScale = computeCamDistScale(width, height);
+
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 100);
-  camera.position.set(0.55, 2.25, 5.55);
-  camera.lookAt(0, 0.0, 0);
+  camera.position.set(0.55 * camDistScale, 2.45 * camDistScale, 6.25 * camDistScale);
+  camera.lookAt(0, -0.06, 0);
 
   const renderer = createRenderer
     ? createRenderer()
@@ -250,10 +274,10 @@ export function createInfrastructureStackScene({
 
   // 2. Four Vertical Fiber-Optic Conduits Linking L1 <-> L2 <-> L3
   const corners: [number, number][] = [
-    [-1.16, -0.68],
-    [1.16, -0.68],
-    [-1.16, 0.68],
-    [1.16, 0.68],
+    [-1.14, -0.64],
+    [1.14, -0.64],
+    [-1.14, 0.64],
+    [1.14, 0.64],
   ];
   const conduitMats: THREE.ShaderMaterial[] = [];
 
@@ -317,6 +341,7 @@ export function createInfrastructureStackScene({
   };
 
   const onPointerMove = (event: PointerEvent) => {
+    if (event.pointerType === 'touch') return;
     const hitId = pickLayer(event.clientX, event.clientY);
     renderer.domElement.style.cursor = hitId ? 'pointer' : 'default';
     onHoverLayer?.(hitId);
@@ -348,6 +373,7 @@ export function createInfrastructureStackScene({
       if (!entry) return;
       const w = Math.max(240, Math.floor(entry.contentRect.width));
       const h = Math.max(220, Math.floor(entry.contentRect.height));
+      camDistScale = computeCamDistScale(w, h);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
@@ -359,7 +385,11 @@ export function createInfrastructureStackScene({
   let rafId = 0;
   let lastTime = performance.now();
   let elapsed = 0;
-  const desiredCamPos = new THREE.Vector3(0.55, 2.25, 5.55);
+  const desiredCamPos = new THREE.Vector3(
+    0.55 * camDistScale,
+    2.45 * camDistScale,
+    6.25 * camDistScale
+  );
 
   const renderFrame = (dt: number) => {
     elapsed += dt;
@@ -368,12 +398,12 @@ export function createInfrastructureStackScene({
     const focusedId = hoveredId ?? selectedId;
 
     desiredCamPos.set(
-      0.55 + pointerParallaxX * 0.9,
-      2.25 + pointerParallaxY * 0.7,
-      5.55
+      0.55 * camDistScale + pointerParallaxX * 0.85,
+      2.45 * camDistScale + pointerParallaxY * 0.65,
+      6.25 * camDistScale
     );
     camera.position.lerp(desiredCamPos, 0.07);
-    camera.lookAt(0, 0.0, 0);
+    camera.lookAt(0, -0.06, 0);
 
     stackGroup.rotation.y +=
       (-0.34 + pointerParallaxX * 0.25 + Math.sin(elapsed * 0.35) * 0.04 - stackGroup.rotation.y) *
@@ -383,8 +413,8 @@ export function createInfrastructureStackScene({
       const isExplicitlyFocused = focusedId === plate.id;
       const isVisibleTier = focusedId === null || isExplicitlyFocused;
       const targetFocus = isExplicitlyFocused ? 1.0 : isVisibleTier ? 0.76 : 0.24;
-      const targetZ = isExplicitlyFocused ? 0.34 : 0.0;
-      const targetX = isExplicitlyFocused ? 0.14 : 0.0;
+      const targetZ = isExplicitlyFocused ? 0.16 : 0.0;
+      const targetX = isExplicitlyFocused ? 0.08 : 0.0;
 
       plate.mesh.position.z += (targetZ - plate.mesh.position.z) * 0.1;
       plate.mesh.position.x += (targetX - plate.mesh.position.x) * 0.1;
