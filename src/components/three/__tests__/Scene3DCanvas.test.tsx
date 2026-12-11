@@ -27,7 +27,7 @@ describe('Scene3DCanvas', () => {
     expect(mountScene).not.toHaveBeenCalled();
   });
 
-  it('renders fallback when mountScene throws during WebGL initialization', () => {
+  it('renders fallback when mountScene throws during WebGL initialization', async () => {
     vi.spyOn(webglModule, 'isWebGLAvailable').mockReturnValue(true);
     const mountScene = vi.fn(() => {
       throw new Error('WebGL context lost');
@@ -41,7 +41,7 @@ describe('Scene3DCanvas', () => {
       />
     );
 
-    expect(screen.getByTestId('scene-fallback')).toBeInTheDocument();
+    expect(await screen.findByTestId('scene-fallback')).toBeInTheDocument();
   });
 
   it('renders fallback when prefers-reduced-motion is enabled even if WebGL is available', () => {

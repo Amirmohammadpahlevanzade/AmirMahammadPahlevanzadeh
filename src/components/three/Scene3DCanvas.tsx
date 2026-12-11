@@ -106,7 +106,11 @@ function Scene3DCanvasInner({
         handle.setActive?.(true);
       }
     } catch {
-      setFailed(true);
+      queueMicrotask(() => {
+        if (!disposed) {
+          setFailed(true);
+        }
+      });
     }
 
     return () => {

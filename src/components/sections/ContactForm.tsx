@@ -36,6 +36,8 @@ export function ContactForm({ labels, onActivityChange }: ContactFormProps) {
   >('idle');
   const [serverError, setServerError] = React.useState<string | null>(null);
 
+  const [lastTypedTick, setLastTypedTick] = React.useState(0);
+
   const formSchema = React.useMemo(
     () => createContactFormSchema(labels.validation),
     [labels.validation]
@@ -57,32 +59,24 @@ export function ContactForm({ labels, onActivityChange }: ContactFormProps) {
     mode: 'onBlur',
   });
 
-  const typingTimerRef = React.useRef<number | null>(null);
-
   React.useEffect(() => {
-    return () => {
-      if (typingTimerRef.current !== null) {
-        window.clearTimeout(typingTimerRef.current);
-      }
-    };
-  }, []);
+    if (lastTypedTick === 0 || isSubmitting || submitState === 'success') {
+      return;
+    }
+    const timerId = window.setTimeout(() => {
+      onActivityChange?.('idle');
+    }, 1800);
+    return () => window.clearTimeout(timerId);
+  }, [lastTypedTick, isSubmitting, submitState, onActivityChange]);
 
   const signalTyping = React.useCallback(() => {
     onActivityChange?.('typing');
-    if (typingTimerRef.current !== null) {
-      window.clearTimeout(typingTimerRef.current);
-    }
-    typingTimerRef.current = window.setTimeout(() => {
-      onActivityChange?.('idle');
-    }, 1800);
+    setLastTypedTick((tick) => tick + 1);
   }, [onActivityChange]);
 
   const onSubmit = async (values: ContactFormValues) => {
     setServerError(null);
     setSubmitState('idle');
-    if (typingTimerRef.current !== null) {
-      window.clearTimeout(typingTimerRef.current);
-    }
     onActivityChange?.('submitting');
 
     try {
