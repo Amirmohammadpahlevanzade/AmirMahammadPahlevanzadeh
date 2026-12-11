@@ -137,13 +137,13 @@ const PARTICLES_VERT = /* glsl */ `
     float focusDot = max(0.0, dot(n, normalize(uFocusDir)));
     vFocusWeight = uHasFocus > 0.5 ? pow(focusDot, 5.0) : 0.0;
 
-    vec3 displaced = position + n * (wave + vFocusWeight * 0.09);
+    vec3 displaced = position + n * (wave + vFocusWeight * 0.05);
     vec4 mvPos = modelViewMatrix * vec4(displaced, 1.0);
     vec3 viewNormal = normalize(normalMatrix * n);
-    vDepthAlpha = smoothstep(-0.35, 0.75, viewNormal.z);
+    vDepthAlpha = smoothstep(-0.08, 0.48, viewNormal.z);
 
-    float baseSize = 11.0 + 7.0 * fract(aSeed * 13.37);
-    gl_PointSize = (baseSize + vFocusWeight * 14.0) * uPixelRatio / max(1.0, -mvPos.z);
+    float baseSize = 10.5 + 5.5 * fract(aSeed * 13.37);
+    gl_PointSize = (baseSize + vFocusWeight * 6.0) * uPixelRatio / max(1.0, -mvPos.z);
     gl_Position = projectionMatrix * mvPos;
   }
 `;
@@ -242,7 +242,7 @@ export function createNetworkCoreScene({
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
-  camera.position.set(0, 0.25, 4.95);
+  camera.position.set(0, 0.22, 6.05);
 
   const renderer = createRenderer
     ? createRenderer()
@@ -274,7 +274,7 @@ export function createNetworkCoreScene({
     vertexShader: GLOBE_VERT,
     fragmentShader: GLOBE_FRAG,
     transparent: true,
-    depthWrite: false,
+    depthWrite: initialPalette.isDark,
     uniforms: {
       uPrimary: { value: new THREE.Color(initialPalette.primary) },
       uSecondary: { value: new THREE.Color(initialPalette.secondary) },
@@ -289,10 +289,12 @@ export function createNetworkCoreScene({
     },
   });
   materials.push(globeMat);
-  rootGroup.add(new THREE.Mesh(globeGeom, globeMat));
+  const globeMesh = new THREE.Mesh(globeGeom, globeMat);
+  globeMesh.renderOrder = 2;
+  rootGroup.add(globeMesh);
 
   // 1b. Outer BackSide Atmospheric Fresnel Halo
-  const haloGeom = new THREE.SphereGeometry(1.56, 48, 48);
+  const haloGeom = new THREE.SphereGeometry(1.54, 48, 48);
   geometries.push(haloGeom);
   const haloMat = new THREE.ShaderMaterial({
     vertexShader: HALO_VERT,
@@ -310,7 +312,9 @@ export function createNetworkCoreScene({
     },
   });
   materials.push(haloMat);
-  rootGroup.add(new THREE.Mesh(haloGeom, haloMat));
+  const haloMesh = new THREE.Mesh(haloGeom, haloMat);
+  haloMesh.renderOrder = 1;
+  rootGroup.add(haloMesh);
 
   // 2. 3,200-Particle Fibonacci Lattice Shell
   const particleCount = 3200;
@@ -353,7 +357,9 @@ export function createNetworkCoreScene({
     },
   });
   materials.push(particlesMat);
-  rootGroup.add(new THREE.Points(particlesGeom, particlesMat));
+  const particlesPoints = new THREE.Points(particlesGeom, particlesMat);
+  particlesPoints.renderOrder = 3;
+  rootGroup.add(particlesPoints);
 
   // 3. Surface Focus Reticles + Geodesic Fiber-Optic Pulse Arcs
   const reticleGeom = new THREE.RingGeometry(0.048, 0.068, 32);
@@ -399,6 +405,7 @@ export function createNetworkCoreScene({
     const reticleMesh = new THREE.Mesh(reticleGeom, reticleMat);
     reticleMesh.position.copy(pos);
     reticleMesh.quaternion.setFromUnitVectors(zAxis, dir);
+    reticleMesh.renderOrder = 4;
     rootGroup.add(reticleMesh);
 
     const hitMesh = new THREE.Mesh(hitGeom, hitMat);
@@ -409,7 +416,7 @@ export function createNetworkCoreScene({
     const { points, progress } = buildGreatCirclePoints(
       dir,
       nextDir,
-      0.32 + (i % 3) * 0.09
+      0.2 + (i % 3) * 0.06
     );
     const arcGeom = new THREE.BufferGeometry().setFromPoints(points);
     arcGeom.setAttribute('aProgress', new THREE.BufferAttribute(progress, 1));
@@ -436,7 +443,9 @@ export function createNetworkCoreScene({
       },
     });
     materials.push(arcMat);
-    rootGroup.add(new THREE.Line(arcGeom, arcMat));
+    const arcLine = new THREE.Line(arcGeom, arcMat);
+    arcLine.renderOrder = 4;
+    rootGroup.add(arcLine);
 
     anchors.push({
       dir,
@@ -449,7 +458,7 @@ export function createNetworkCoreScene({
   }
 
   // Subtle Outer Equatorial Gyro Hairline
-  const gyroGeom = new THREE.TorusGeometry(1.78, 0.0045, 6, 128);
+  const gyroGeom = new THREE.TorusGeometry(1.66, 0.0045, 6, 128);
   const gyroMat = new THREE.MeshBasicMaterial({
     color: initialPalette.primary,
     transparent: true,
@@ -460,6 +469,7 @@ export function createNetworkCoreScene({
   const gyroRing = new THREE.Mesh(gyroGeom, gyroMat);
   gyroRing.rotation.x = Math.PI / 2.2;
   gyroRing.rotation.y = 0.3;
+  gyroRing.renderOrder = 4;
   rootGroup.add(gyroRing);
 
   const raycaster = new THREE.Raycaster();
@@ -632,6 +642,10 @@ export function createNetworkCoreScene({
         palette.isDark ? '#050a16' : '#e2edf5'
       );
       globeMat.uniforms.uIsDark.value = isDarkVal;
+      if (globeMat.depthWrite !== palette.isDark) {
+        globeMat.depthWrite = palette.isDark;
+        globeMat.needsUpdate = true;
+      }
 
       (haloMat.uniforms.uPrimary.value as THREE.Color).set(palette.primary);
       (haloMat.uniforms.uSecondary.value as THREE.Color).set(palette.secondary);

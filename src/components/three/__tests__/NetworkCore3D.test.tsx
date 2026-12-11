@@ -12,14 +12,16 @@ describe('NetworkCore3D shader scene', () => {
     const fakeCanvas = document.createElement('canvas');
     const createdScenes: THREE.Scene[] = [];
 
+    const renderCameras: THREE.PerspectiveCamera[] = [];
     const mockRenderer = {
       domElement: fakeCanvas,
       setPixelRatio: vi.fn(),
       setSize: vi.fn(),
-      render: vi.fn((scene: THREE.Scene) => {
+      render: vi.fn((scene: THREE.Scene, camera: THREE.PerspectiveCamera) => {
         if (!createdScenes.includes(scene)) {
           createdScenes.push(scene);
         }
+        renderCameras.push(camera);
       }),
       dispose: vi.fn(),
     } as unknown as THREE.WebGLRenderer;
@@ -62,6 +64,22 @@ describe('NetworkCore3D shader scene', () => {
     );
     expect(haloMaterial).toBeDefined();
     expect(haloMaterial?.fragmentShader).toContain('-dot(');
+
+    let globeOrder = -1;
+    let pointsOrder = -1;
+    scene.traverse((obj) => {
+      if (obj instanceof THREE.Points) {
+        pointsOrder = obj.renderOrder;
+      } else if (
+        obj instanceof THREE.Mesh &&
+        obj.material instanceof THREE.ShaderMaterial &&
+        obj.material.side !== THREE.BackSide
+      ) {
+        globeOrder = obj.renderOrder;
+      }
+    });
+    expect(pointsOrder).toBeGreaterThan(globeOrder);
+    expect(renderCameras[0]?.position.z).toBeGreaterThanOrEqual(5.8);
 
     const lightPalette = getScenePalette('light');
     handle.setPalette?.(lightPalette);
