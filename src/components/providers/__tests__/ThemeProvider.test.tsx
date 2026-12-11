@@ -1,12 +1,25 @@
 import * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { ThemeProvider, useTheme } from '@/components/providers/ThemeProvider';
+import {
+  ThemeProvider,
+  useOptionalTheme,
+  useTheme,
+} from '@/components/providers/ThemeProvider';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
 
 function ThemeProbe() {
   const { theme } = useTheme();
   return <span data-testid="theme-value">{theme}</span>;
+}
+
+function OptionalThemeProbe() {
+  const { theme, resolvedTheme } = useOptionalTheme();
+  return (
+    <span data-testid="optional-theme-value">
+      {theme}:{resolvedTheme}
+    </span>
+  );
 }
 
 describe('ThemeProvider & ThemeToggle', () => {
@@ -130,5 +143,13 @@ describe('ThemeProvider & ThemeToggle', () => {
       screen.getByRole('button', { name: 'Switch to light theme' })
     );
     expect(screen.getByTestId('theme-value')).toHaveTextContent('light');
+  });
+
+  it('useOptionalTheme falls back cleanly to dark outside ThemeProvider', () => {
+    render(<OptionalThemeProbe />);
+
+    expect(screen.getByTestId('optional-theme-value')).toHaveTextContent(
+      'dark:dark'
+    );
   });
 });

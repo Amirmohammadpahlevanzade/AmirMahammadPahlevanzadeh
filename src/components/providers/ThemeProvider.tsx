@@ -11,6 +11,12 @@ interface ThemeContextValue {
 }
 
 const STORAGE_KEY = 'theme';
+const DEFAULT_THEME_CONTEXT: ThemeContextValue = {
+  theme: 'dark',
+  resolvedTheme: 'dark',
+  setTheme: () => {},
+  toggleTheme: () => {},
+};
 const ThemeContext = React.createContext<ThemeContextValue | null>(null);
 
 function readStoredTheme(): Theme {
@@ -89,4 +95,13 @@ export function useTheme(): ThemeContextValue {
     throw new Error('useTheme must be used within a ThemeProvider');
   }
   return context;
+}
+
+/**
+ * Returns the active theme context, falling back to 'dark' when components
+ * are rendered standalone outside ThemeProvider (e.g. unit tests).
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function useOptionalTheme(): ThemeContextValue {
+  return React.useContext(ThemeContext) ?? DEFAULT_THEME_CONTEXT;
 }
