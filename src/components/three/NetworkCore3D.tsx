@@ -13,13 +13,597 @@ export interface NetworkCore3DProps {
   ariaLabel: string;
 }
 
-interface SatelliteData {
-  mesh: THREE.Mesh;
-  material: THREE.MeshStandardMaterial;
-  curve: THREE.QuadraticBezierCurve3;
-  lineMaterial: THREE.LineBasicMaterial;
-  packetT: number;
-  packetSpeed: number;
+export interface CreateNetworkCoreOptions {
+  container: HTMLElement;
+  initialPalette: ScenePalette;
+  nodeCount: number;
+  getActiveIndex: () => number | null;
+  onSelectIndex?: (index: number | null) => void;
+  createRenderer?: () => THREE.WebGLRenderer;
+}
+
+interface AnchorNode {
+  dir: THREE.Vector3;
+  pos: THREE.Vector3;
+  reticleMesh: THREE.Mesh;
+  reticleMat: THREE.MeshBasicMaterial;
+  hitMesh: THREE.Mesh;
+  arcMat: THREE.ShaderMaterial;
+}
+
+const GLOBE_VERT = /* glsl */ `
+  varying vec3 vNormalWorld;
+  varying vec3 vViewDir;
+  varying vec3 vLocalPos;
+
+  void main() {
+    vLocalPos = position;
+    vec4 worldPos = modelMatrix * vec4(position, 1.0);
+    vNormalWorld = normalize(mat3(modelMatrix) * normal);
+    vViewDir = normalize(cameraPosition - worldPos.xyz);
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
+  }
+`;
+
+const GLOBE_FRAG = /* glsl */ `
+  uniform vec3 uPrimary;
+  uniform vec3 uSecondary;
+  uniform vec3 uBase;
+  uniform float uIsDark;
+  uniform float uTime;
+
+  varying vec3 vNormalWorld;
+  varying vec3 vViewDir;
+  varying vec3 vLocalPos;
+
+  void main() {
+    vec3 N = normalize(vNormalWorld);
+    vec3 V = normalize(vViewDir);
+    float ndv = clamp(dot(N, V), 0.0, 1.0);
+    float fresnel = pow(1.0 - ndv, 3.1);
+
+    // Subtle architectural latitude / longitude hairlines
+    vec3 p = normalize(vLocalPos);
+    float lat = abs(fract(p.y * 5.0) - 0.5);
+    float lonAngle = atan(p.z, p.x) / 3.14159265;
+    float lon = abs(fract(lonAngle * 6.0) - 0.5);
+    float gridLat = 1.0 - smoothstep(0.0, 0.035, lat);
+    float gridLon = 1.0 - smoothstep(0.0, 0.035, lon);
+    float grid = max(gridLat, gridLon) * (0.14 + 0.1 * fresnel);
+
+    vec3 rimColor = mix(uSecondary, uPrimary, 0.55 + 0.45 * sin(uTime * 0.6 + p.y * 2.0));
+    float rimStrength = uIsDark > 0.5 ? 0.85 : 0.62;
+    vec3 col = mix(uBase, rimColor, fresnel * rimStrength);
+    col += uPrimary * grid * (uIsDark > 0.5 ? 0.55 : 0.35);
+
+    float alpha = mix(uIsDark > 0.5 ? 0.88 : 0.42, 0.96, fresnel);
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+const PARTICLES_VERT = /* glsl */ `
+  attribute float aSeed;
+  uniform float uTime;
+  uniform float uPixelRatio;
+  uniform vec3 uFocusDir;
+  uniform float uHasFocus;
+
+  varying float vFocusWeight;
+  varying float vDepthAlpha;
+  varying float vSeed;
+
+  void main() {
+    vSeed = aSeed;
+    vec3 n = normalize(position);
+
+    float wave = sin(n.x * 5.0 + uTime * 1.15) * cos(n.z * 5.0 - uTime * 0.9) * 0.025;
+    float focusDot = max(0.0, dot(n, normalize(uFocusDir)));
+    vFocusWeight = uHasFocus > 0.5 ? pow(focusDot, 5.0) : 0.0;
+
+    vec3 displaced = position + n * (wave + vFocusWeight * 0.09);
+    vec4 mvPos = modelViewMatrix * vec4(displaced, 1.0);
+    vec3 viewNormal = normalize(normalMatrix * n);
+    vDepthAlpha = smoothstep(-0.35, 0.75, viewNormal.z);
+
+    float baseSize = 11.0 + 7.0 * fract(aSeed * 13.37);
+    gl_PointSize = (baseSize + vFocusWeight * 14.0) * uPixelRatio / max(1.0, -mvPos.z);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const PARTICLES_FRAG = /* glsl */ `
+  uniform vec3 uPrimary;
+  uniform vec3 uSecondary;
+  uniform float uIsDark;
+
+  varying float vFocusWeight;
+  varying float vDepthAlpha;
+  varying float vSeed;
+
+  void main() {
+    float dist = length(gl_PointCoord - vec2(0.5));
+    if (dist > 0.5) discard;
+
+    float glow = exp(-dist * dist * 16.0);
+    vec3 baseCol = mix(uSecondary, uPrimary, fract(vSeed * 7.13));
+    vec3 col = mix(baseCol, vec3(1.0), vFocusWeight * (uIsDark > 0.5 ? 0.55 : 0.15));
+
+    float opacity = glow * (0.28 + 0.72 * vDepthAlpha) * (uIsDark > 0.5 ? 0.92 : 0.78);
+    gl_FragColor = vec4(col, opacity);
+  }
+`;
+
+const ARC_VERT = /* glsl */ `
+  attribute float aProgress;
+  varying float vProgress;
+
+  void main() {
+    vProgress = aProgress;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const ARC_FRAG = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uTime;
+  uniform float uOffset;
+  uniform float uActive;
+  uniform float uIsDark;
+
+  varying float vProgress;
+
+  void main() {
+    float head = fract(uTime * 0.34 + uOffset);
+    float d = abs(vProgress - head);
+    d = min(d, 1.0 - d);
+    float pulse = exp(-d * d * 120.0);
+
+    float baseAlpha = mix(uIsDark > 0.5 ? 0.16 : 0.2, uIsDark > 0.5 ? 0.52 : 0.58, uActive);
+    float pulseAlpha = pulse * mix(0.65, 1.0, uActive);
+    vec3 col = mix(uColor, vec3(1.0), pulse * (uIsDark > 0.5 ? 0.65 : 0.25));
+
+    gl_FragColor = vec4(col, clamp(baseAlpha + pulseAlpha, 0.0, 1.0));
+  }
+`;
+
+function buildGreatCirclePoints(
+  from: THREE.Vector3,
+  to: THREE.Vector3,
+  altitude: number,
+  segments = 56
+): { points: THREE.Vector3[]; progress: Float32Array } {
+  const points: THREE.Vector3[] = [];
+  const progress = new Float32Array(segments + 1);
+  const a = from.clone().normalize();
+  const b = to.clone().normalize();
+
+  for (let i = 0; i <= segments; i += 1) {
+    const t = i / segments;
+    progress[i] = t;
+    const dir = new THREE.Vector3().lerpVectors(a, b, t).normalize();
+    const arcLift = Math.sin(t * Math.PI) * altitude;
+    points.push(dir.multiplyScalar(1.43 + arcLift));
+  }
+
+  return { points, progress };
+}
+
+/**
+ * Creates a GLSL shader-powered volumetric Fiber-Optic Obsidian Globe scene.
+ */
+export function createNetworkCoreScene({
+  container,
+  initialPalette,
+  nodeCount,
+  getActiveIndex,
+  onSelectIndex,
+  createRenderer,
+}: CreateNetworkCoreOptions): Scene3DHandle {
+  const width = Math.max(240, container.clientWidth || 360);
+  const height = Math.max(220, container.clientHeight || 280);
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
+  camera.position.set(0, 0.25, 4.95);
+
+  const renderer = createRenderer
+    ? createRenderer()
+    : new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: 'high-performance',
+      });
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(width, height, false);
+  renderer.domElement.style.width = '100%';
+  renderer.domElement.style.height = '100%';
+  renderer.domElement.style.display = 'block';
+  renderer.domElement.style.cursor = 'grab';
+  container.appendChild(renderer.domElement);
+
+  const rootGroup = new THREE.Group();
+  rootGroup.rotation.x = 0.2;
+  scene.add(rootGroup);
+
+  const geometries: THREE.BufferGeometry[] = [];
+  const materials: THREE.Material[] = [];
+
+  // 1. Obsidian Core Globe with GLSL Fresnel Rim Lighting
+  const globeGeom = new THREE.SphereGeometry(1.36, 56, 56);
+  geometries.push(globeGeom);
+
+  const globeMat = new THREE.ShaderMaterial({
+    vertexShader: GLOBE_VERT,
+    fragmentShader: GLOBE_FRAG,
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uPrimary: { value: new THREE.Color(initialPalette.primary) },
+      uSecondary: { value: new THREE.Color(initialPalette.secondary) },
+      uBase: {
+        value: new THREE.Color(
+          initialPalette.isDark ? '#050a16' : '#e2edf5'
+        ),
+      },
+      uIsDark: { value: initialPalette.isDark ? 1.0 : 0.0 },
+      uTime: { value: 0 },
+    },
+  });
+  materials.push(globeMat);
+  rootGroup.add(new THREE.Mesh(globeGeom, globeMat));
+
+  // 2. 3,200-Particle Fibonacci Lattice Shell
+  const particleCount = 3200;
+  const positions = new Float32Array(particleCount * 3);
+  const seeds = new Float32Array(particleCount);
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+  for (let i = 0; i < particleCount; i += 1) {
+    const y = 1 - (i / (particleCount - 1)) * 2;
+    const radiusAtY = Math.sqrt(Math.max(0, 1 - y * y));
+    const theta = goldenAngle * i;
+    const r = 1.42;
+    positions[i * 3] = Math.cos(theta) * radiusAtY * r;
+    positions[i * 3 + 1] = y * r;
+    positions[i * 3 + 2] = Math.sin(theta) * radiusAtY * r;
+    seeds[i] = (i % 997) / 997;
+  }
+
+  const particlesGeom = new THREE.BufferGeometry();
+  particlesGeom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  particlesGeom.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
+  geometries.push(particlesGeom);
+
+  const particlesMat = new THREE.ShaderMaterial({
+    vertexShader: PARTICLES_VERT,
+    fragmentShader: PARTICLES_FRAG,
+    transparent: true,
+    depthWrite: false,
+    blending: initialPalette.isDark
+      ? THREE.AdditiveBlending
+      : THREE.NormalBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uPixelRatio: { value: pixelRatio },
+      uFocusDir: { value: new THREE.Vector3(0, 0, 1) },
+      uHasFocus: { value: 0 },
+      uPrimary: { value: new THREE.Color(initialPalette.primary) },
+      uSecondary: { value: new THREE.Color(initialPalette.secondary) },
+      uIsDark: { value: initialPalette.isDark ? 1.0 : 0.0 },
+    },
+  });
+  materials.push(particlesMat);
+  rootGroup.add(new THREE.Points(particlesGeom, particlesMat));
+
+  // 3. Surface Focus Reticles + Geodesic Fiber-Optic Pulse Arcs
+  const reticleGeom = new THREE.RingGeometry(0.048, 0.068, 32);
+  const hitGeom = new THREE.SphereGeometry(0.18, 12, 12);
+  const hitMat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  geometries.push(reticleGeom, hitGeom);
+  materials.push(hitMat);
+
+  const count = Math.max(3, nodeCount);
+  const anchorDirs: THREE.Vector3[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const phi = ((i % 2 === 0 ? 0.36 : -0.32) + (i - count / 2) * 0.14);
+    const theta = (i / count) * Math.PI * 2;
+    anchorDirs.push(
+      new THREE.Vector3(
+        Math.cos(phi) * Math.cos(theta),
+        Math.sin(phi),
+        Math.cos(phi) * Math.sin(theta)
+      ).normalize()
+    );
+  }
+
+  const anchors: AnchorNode[] = [];
+  const zAxis = new THREE.Vector3(0, 0, 1);
+
+  for (let i = 0; i < count; i += 1) {
+    const dir = anchorDirs[i];
+    const nextDir = anchorDirs[(i + 2) % count];
+    const pos = dir.clone().multiplyScalar(1.44);
+
+    const reticleMat = new THREE.MeshBasicMaterial({
+      color: i % 2 === 0 ? initialPalette.primary : initialPalette.secondary,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.72,
+    });
+    materials.push(reticleMat);
+
+    const reticleMesh = new THREE.Mesh(reticleGeom, reticleMat);
+    reticleMesh.position.copy(pos);
+    reticleMesh.quaternion.setFromUnitVectors(zAxis, dir);
+    rootGroup.add(reticleMesh);
+
+    const hitMesh = new THREE.Mesh(hitGeom, hitMat);
+    hitMesh.position.copy(pos);
+    hitMesh.userData = { index: i };
+    rootGroup.add(hitMesh);
+
+    const { points, progress } = buildGreatCirclePoints(
+      dir,
+      nextDir,
+      0.32 + (i % 3) * 0.09
+    );
+    const arcGeom = new THREE.BufferGeometry().setFromPoints(points);
+    arcGeom.setAttribute('aProgress', new THREE.BufferAttribute(progress, 1));
+    geometries.push(arcGeom);
+
+    const arcMat = new THREE.ShaderMaterial({
+      vertexShader: ARC_VERT,
+      fragmentShader: ARC_FRAG,
+      transparent: true,
+      depthWrite: false,
+      blending: initialPalette.isDark
+        ? THREE.AdditiveBlending
+        : THREE.NormalBlending,
+      uniforms: {
+        uColor: {
+          value: new THREE.Color(
+            i % 2 === 0 ? initialPalette.primary : initialPalette.secondary
+          ),
+        },
+        uTime: { value: 0 },
+        uOffset: { value: i / count },
+        uActive: { value: 0 },
+        uIsDark: { value: initialPalette.isDark ? 1.0 : 0.0 },
+      },
+    });
+    materials.push(arcMat);
+    rootGroup.add(new THREE.Line(arcGeom, arcMat));
+
+    anchors.push({
+      dir,
+      pos,
+      reticleMesh,
+      reticleMat,
+      hitMesh,
+      arcMat,
+    });
+  }
+
+  // Subtle Outer Equatorial Gyro Hairline
+  const gyroGeom = new THREE.TorusGeometry(1.78, 0.0045, 6, 128);
+  const gyroMat = new THREE.MeshBasicMaterial({
+    color: initialPalette.primary,
+    transparent: true,
+    opacity: initialPalette.isDark ? 0.22 : 0.26,
+  });
+  geometries.push(gyroGeom);
+  materials.push(gyroMat);
+  const gyroRing = new THREE.Mesh(gyroGeom, gyroMat);
+  gyroRing.rotation.x = Math.PI / 2.2;
+  gyroRing.rotation.y = 0.3;
+  rootGroup.add(gyroRing);
+
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let isDragging = false;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let targetRotY = -0.5;
+  let targetRotX = 0.18;
+  let currentPalette = initialPalette;
+
+  const onPointerDown = (event: PointerEvent) => {
+    isDragging = true;
+    dragStartX = event.clientX;
+    dragStartY = event.clientY;
+    renderer.domElement.style.cursor = 'grabbing';
+  };
+
+  const onPointerMove = (event: PointerEvent) => {
+    const rect = renderer.domElement.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    if (isDragging) {
+      const dx = event.clientX - dragStartX;
+      const dy = event.clientY - dragStartY;
+      dragStartX = event.clientX;
+      dragStartY = event.clientY;
+      targetRotY += dx * 0.008;
+      targetRotX = Math.max(-0.55, Math.min(0.55, targetRotX + dy * 0.006));
+      return;
+    }
+
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(
+      anchors.map((a) => a.hitMesh),
+      false
+    );
+    renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
+  };
+
+  const onClick = (event: MouseEvent) => {
+    const rect = renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(
+      anchors.map((a) => a.hitMesh),
+      false
+    );
+    if (hits.length > 0) {
+      const idx = hits[0].object.userData.index as number;
+      onSelectIndex?.(getActiveIndex() === idx ? null : idx);
+    }
+  };
+
+  const onPointerUp = () => {
+    isDragging = false;
+    renderer.domElement.style.cursor = 'grab';
+  };
+
+  renderer.domElement.addEventListener('pointerdown', onPointerDown);
+  renderer.domElement.addEventListener('pointermove', onPointerMove);
+  renderer.domElement.addEventListener('click', onClick);
+  window.addEventListener('pointerup', onPointerUp);
+
+  let resizeObserver: ResizeObserver | null = null;
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const w = Math.max(220, Math.floor(entry.contentRect.width));
+      const h = Math.max(200, Math.floor(entry.contentRect.height));
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    });
+    resizeObserver.observe(container);
+  }
+
+  let active = true;
+  let rafId = 0;
+  let lastTime = performance.now();
+  let elapsed = 0;
+
+  const renderFrame = (dt: number) => {
+    elapsed += dt;
+    if (!isDragging) {
+      targetRotY += dt * 0.14;
+    }
+
+    rootGroup.rotation.y += (targetRotY - rootGroup.rotation.y) * 0.06;
+    rootGroup.rotation.x += (targetRotX - rootGroup.rotation.x) * 0.06;
+    gyroRing.rotation.z += dt * 0.12;
+
+    globeMat.uniforms.uTime.value = elapsed;
+    particlesMat.uniforms.uTime.value = elapsed;
+
+    const activeIdx = getActiveIndex();
+    if (activeIdx !== null && anchors[activeIdx]) {
+      (particlesMat.uniforms.uFocusDir.value as THREE.Vector3).copy(
+        anchors[activeIdx].dir
+      );
+      particlesMat.uniforms.uHasFocus.value = 1.0;
+    } else {
+      particlesMat.uniforms.uHasFocus.value = 0.0;
+    }
+
+    anchors.forEach((anchor, i) => {
+      const isFocused = activeIdx === i;
+      const targetScale = isFocused ? 1.85 : 1.0;
+      anchor.reticleMesh.scale.lerp(
+        new THREE.Vector3(targetScale, targetScale, targetScale),
+        0.12
+      );
+      anchor.reticleMat.opacity = isFocused ? 1.0 : 0.48;
+      anchor.reticleMat.color.set(
+        isFocused
+          ? currentPalette.primary
+          : i % 2 === 0
+            ? currentPalette.primary
+            : currentPalette.secondary
+      );
+      anchor.arcMat.uniforms.uTime.value = elapsed;
+      anchor.arcMat.uniforms.uActive.value +=
+        ((isFocused ? 1.0 : 0.0) - anchor.arcMat.uniforms.uActive.value) * 0.1;
+    });
+
+    renderer.render(scene, camera);
+  };
+
+  renderFrame(0);
+
+  const animate = (now: number) => {
+    if (!active) return;
+    rafId = window.requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    renderFrame(dt);
+  };
+
+  rafId = window.requestAnimationFrame(animate);
+
+  return {
+    setActive(nextActive: boolean) {
+      if (nextActive === active) return;
+      active = nextActive;
+      if (active) {
+        lastTime = performance.now();
+        rafId = window.requestAnimationFrame(animate);
+      } else if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    },
+    setPalette(palette: ScenePalette) {
+      currentPalette = palette;
+      const isDarkVal = palette.isDark ? 1.0 : 0.0;
+      const blending = palette.isDark
+        ? THREE.AdditiveBlending
+        : THREE.NormalBlending;
+
+      (globeMat.uniforms.uPrimary.value as THREE.Color).set(palette.primary);
+      (globeMat.uniforms.uSecondary.value as THREE.Color).set(palette.secondary);
+      (globeMat.uniforms.uBase.value as THREE.Color).set(
+        palette.isDark ? '#050a16' : '#e2edf5'
+      );
+      globeMat.uniforms.uIsDark.value = isDarkVal;
+
+      (particlesMat.uniforms.uPrimary.value as THREE.Color).set(palette.primary);
+      (particlesMat.uniforms.uSecondary.value as THREE.Color).set(
+        palette.secondary
+      );
+      particlesMat.uniforms.uIsDark.value = isDarkVal;
+      particlesMat.blending = blending;
+
+      gyroMat.color.set(palette.primary);
+      gyroMat.opacity = palette.isDark ? 0.22 : 0.26;
+
+      anchors.forEach((anchor, i) => {
+        const c = i % 2 === 0 ? palette.primary : palette.secondary;
+        (anchor.arcMat.uniforms.uColor.value as THREE.Color).set(c);
+        anchor.arcMat.uniforms.uIsDark.value = isDarkVal;
+        anchor.arcMat.blending = blending;
+      });
+    },
+    dispose() {
+      active = false;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      resizeObserver?.disconnect();
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('click', onClick);
+      window.removeEventListener('pointerup', onPointerUp);
+      for (const g of geometries) g.dispose();
+      for (const m of materials) m.dispose();
+      renderer.dispose();
+      renderer.domElement.remove();
+    },
+  };
 }
 
 function NetworkCoreFallback({
@@ -32,8 +616,8 @@ function NetworkCoreFallback({
   const count = Math.max(1, focusAreas.length);
   const cx = 160;
   const cy = 120;
-  const rx = 92;
-  const ry = 64;
+  const rx = 86;
+  const ry = 60;
 
   return (
     <div className="flex h-full w-full items-center justify-center p-4">
@@ -43,55 +627,53 @@ function NetworkCoreFallback({
         fill="none"
         aria-hidden="true"
       >
+        <circle
+          cx={cx}
+          cy={cy}
+          r="76"
+          stroke="currentColor"
+          strokeOpacity="0.22"
+          className="text-primary"
+        />
         <ellipse
           cx={cx}
           cy={cy}
           rx={rx}
           ry={ry}
           stroke="currentColor"
-          strokeOpacity="0.18"
-          strokeDasharray="4 6"
-          className="text-primary"
-        />
-        <circle
-          cx={cx}
-          cy={cy}
-          r="34"
-          stroke="currentColor"
-          strokeOpacity="0.3"
+          strokeOpacity="0.16"
+          strokeDasharray="3 5"
           className="text-secondary"
         />
-        <circle
+        <ellipse
           cx={cx}
           cy={cy}
-          r="14"
-          fill="currentColor"
-          fillOpacity="0.22"
+          rx="36"
+          ry="76"
           stroke="currentColor"
+          strokeOpacity="0.14"
           className="text-primary"
         />
         {focusAreas.map((_, idx) => {
           const angle = (idx / count) * Math.PI * 2 - Math.PI / 2;
-          const nx = cx + Math.cos(angle) * rx;
-          const ny = cy + Math.sin(angle) * ry;
+          const nx = cx + Math.cos(angle) * 76;
+          const ny = cy + Math.sin(angle) * 76;
           const isActive = activeIndex === idx;
           return (
             <g key={idx}>
-              <line
-                x1={cx}
-                y1={cy}
-                x2={nx}
-                y2={ny}
+              <path
+                d={`M ${cx} ${cy} Q ${(cx + nx) / 2} ${cy - 28} ${nx} ${ny}`}
                 stroke="currentColor"
-                strokeOpacity={isActive ? 0.85 : 0.25}
-                strokeWidth={isActive ? 1.8 : 1}
+                strokeOpacity={isActive ? 0.85 : 0.2}
+                strokeWidth={isActive ? 1.4 : 0.8}
                 className={isActive ? 'text-primary' : 'text-muted-foreground'}
               />
               <circle
                 cx={nx}
                 cy={ny}
-                r={isActive ? 6.5 : 4.5}
-                fill="currentColor"
+                r={isActive ? 4.5 : 2.8}
+                stroke="currentColor"
+                strokeWidth="1.2"
                 className={isActive ? 'text-primary' : 'text-secondary'}
               />
             </g>
@@ -103,9 +685,8 @@ function NetworkCoreFallback({
 }
 
 /**
- * Interactive Three.js WebGL Network Core: geodesic outer shell, luminous inner
- * octahedron, orbital satellite nodes mapped to focusAreas, curved fiber-optic
- * links, traveling packet pulses, and pointer drag-to-inspect rotation.
+ * Volumetric GLSL Fiber-Optic Obsidian Globe with 3,200+ Fibonacci lattice
+ * particles, Fresnel atmospheric rim lighting, and pulsing great-circle arcs.
  */
 export function NetworkCore3D({
   focusAreas,
@@ -127,325 +708,14 @@ export function NetworkCore3D({
   const nodeCount = Math.max(3, focusAreas.length);
 
   const mountScene = React.useCallback(
-    (container: HTMLElement, initialPalette: ScenePalette): Scene3DHandle => {
-      const width = Math.max(260, container.clientWidth || 360);
-      const height = Math.max(240, container.clientHeight || 280);
-
-      const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 100);
-      camera.position.set(0, 0.35, 5.1);
-
-      const renderer = new THREE.WebGLRenderer({
-        antialias: true,
-        alpha: true,
-        powerPreference: 'high-performance',
-      });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setSize(width, height);
-      renderer.domElement.style.width = '100%';
-      renderer.domElement.style.height = '100%';
-      renderer.domElement.style.display = 'block';
-      renderer.domElement.style.cursor = 'grab';
-      container.appendChild(renderer.domElement);
-
-      const ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
-      const keyLight = new THREE.PointLight(initialPalette.primary, 2.8, 18);
-      keyLight.position.set(3.2, 2.8, 4.2);
-      const rimLight = new THREE.PointLight(initialPalette.secondary, 2.2, 18);
-      rimLight.position.set(-3.5, -2.2, 3.0);
-      scene.add(ambientLight, keyLight, rimLight);
-
-      const rootGroup = new THREE.Group();
-      scene.add(rootGroup);
-
-      // Outer geodesic wireframe shell
-      const shellGeom = new THREE.IcosahedronGeometry(1.18, 1);
-      const shellMat = new THREE.MeshBasicMaterial({
-        color: initialPalette.primary,
-        wireframe: true,
-        transparent: true,
-        opacity: initialPalette.isDark ? 0.24 : 0.32,
-      });
-      const shellMesh = new THREE.Mesh(shellGeom, shellMat);
-      rootGroup.add(shellMesh);
-
-      // Inner faceted core
-      const coreGeom = new THREE.OctahedronGeometry(0.46, 0);
-      const coreMat = new THREE.MeshStandardMaterial({
-        color: initialPalette.primary,
-        emissive: initialPalette.primary,
-        emissiveIntensity: initialPalette.isDark ? 0.65 : 0.35,
-        roughness: 0.25,
-        metalness: 0.75,
-        flatShading: true,
-      });
-      const coreMesh = new THREE.Mesh(coreGeom, coreMat);
-      rootGroup.add(coreMesh);
-
-      // Tilted orbital ring + satellites
-      const orbitGroup = new THREE.Group();
-      orbitGroup.rotation.x = 0.38;
-      orbitGroup.rotation.z = -0.18;
-      rootGroup.add(orbitGroup);
-
-      const ringGeom = new THREE.TorusGeometry(1.95, 0.012, 8, 96);
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: initialPalette.grid,
-        transparent: true,
-        opacity: initialPalette.isDark ? 0.55 : 0.65,
-      });
-      const ringMesh = new THREE.Mesh(ringGeom, ringMat);
-      ringMesh.rotation.x = Math.PI / 2;
-      orbitGroup.add(ringMesh);
-
-      const nodeGeom = new THREE.SphereGeometry(0.11, 18, 18);
-      const satellites: SatelliteData[] = [];
-      const linkGeometries: THREE.BufferGeometry[] = [];
-      const packetPositions = new Float32Array(nodeCount * 3);
-      const packetGeom = new THREE.BufferGeometry();
-      packetGeom.setAttribute(
-        'position',
-        new THREE.BufferAttribute(packetPositions, 3)
-      );
-      const packetMat = new THREE.PointsMaterial({
-        color: initialPalette.primary,
-        size: 0.09,
-        transparent: true,
-        opacity: 0.95,
-      });
-      const packetPoints = new THREE.Points(packetGeom, packetMat);
-      orbitGroup.add(packetPoints);
-
-      for (let i = 0; i < nodeCount; i += 1) {
-        const angle = (i / nodeCount) * Math.PI * 2;
-        const radius = 1.95;
-        const pos = new THREE.Vector3(
-          Math.cos(angle) * radius,
-          Math.sin(angle * 2) * 0.24,
-          Math.sin(angle) * radius
-        );
-
-        const mat = new THREE.MeshStandardMaterial({
-          color: initialPalette.secondary,
-          emissive: initialPalette.secondary,
-          emissiveIntensity: 0.35,
-          roughness: 0.3,
-          metalness: 0.6,
-        });
-        const mesh = new THREE.Mesh(nodeGeom, mat);
-        mesh.position.copy(pos);
-        mesh.userData = { index: i };
-        orbitGroup.add(mesh);
-
-        const mid = pos.clone().multiplyScalar(0.5);
-        mid.y += i % 2 === 0 ? 0.42 : -0.36;
-        const curve = new THREE.QuadraticBezierCurve3(
-          new THREE.Vector3(0, 0, 0),
-          mid,
-          pos
-        );
-        const curvePoints = curve.getPoints(24);
-        const lineGeom = new THREE.BufferGeometry().setFromPoints(curvePoints);
-        linkGeometries.push(lineGeom);
-
-        const lineMat = new THREE.LineBasicMaterial({
-          color: initialPalette.primary,
-          transparent: true,
-          opacity: 0.28,
-        });
-        const line = new THREE.Line(lineGeom, lineMat);
-        orbitGroup.add(line);
-
-        satellites.push({
-          mesh,
-          material: mat,
-          curve,
-          lineMaterial: lineMat,
-          packetT: i / nodeCount,
-          packetSpeed: 0.22 + (i % 3) * 0.05,
-        });
-      }
-
-      // Pointer drag-to-inspect & raycast hover/click
-      const raycaster = new THREE.Raycaster();
-      const pointer = new THREE.Vector2();
-      let isDragging = false;
-      let dragStartX = 0;
-      let dragStartY = 0;
-      let targetRotY = 0;
-      let targetRotX = 0.12;
-      let currentPalette = initialPalette;
-
-      const onPointerDown = (event: PointerEvent) => {
-        isDragging = true;
-        dragStartX = event.clientX;
-        dragStartY = event.clientY;
-        renderer.domElement.style.cursor = 'grabbing';
-      };
-
-      const onPointerMove = (event: PointerEvent) => {
-        const rect = renderer.domElement.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-          pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-          pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-        }
-
-        if (isDragging) {
-          const dx = event.clientX - dragStartX;
-          const dy = event.clientY - dragStartY;
-          dragStartX = event.clientX;
-          dragStartY = event.clientY;
-          targetRotY += dx * 0.008;
-          targetRotX = Math.max(-0.7, Math.min(0.7, targetRotX + dy * 0.006));
-          return;
-        }
-
-        raycaster.setFromCamera(pointer, camera);
-        const hits = raycaster.intersectObjects(
-          satellites.map((s) => s.mesh),
-          false
-        );
-        if (hits.length > 0) {
-          const idx = hits[0].object.userData.index as number;
-          renderer.domElement.style.cursor = 'pointer';
-          onSelectRef.current?.(idx);
-        } else {
-          renderer.domElement.style.cursor = 'grab';
-        }
-      };
-
-      const onPointerUp = () => {
-        isDragging = false;
-        renderer.domElement.style.cursor = 'grab';
-      };
-
-      renderer.domElement.addEventListener('pointerdown', onPointerDown);
-      renderer.domElement.addEventListener('pointermove', onPointerMove);
-      window.addEventListener('pointerup', onPointerUp);
-
-      let resizeObserver: ResizeObserver | null = null;
-      if (typeof ResizeObserver !== 'undefined') {
-        resizeObserver = new ResizeObserver((entries) => {
-          const entry = entries[0];
-          if (!entry) return;
-          const w = Math.max(240, Math.floor(entry.contentRect.width));
-          const h = Math.max(220, Math.floor(entry.contentRect.height));
-          camera.aspect = w / h;
-          camera.updateProjectionMatrix();
-          renderer.setSize(w, h);
-        });
-        resizeObserver.observe(container);
-      }
-
-      let active = true;
-      let rafId = 0;
-      let lastTime = performance.now();
-      const tmpPoint = new THREE.Vector3();
-
-      const animate = (now: number) => {
-        if (!active) return;
-        rafId = window.requestAnimationFrame(animate);
-
-        const dt = Math.min(0.05, (now - lastTime) / 1000);
-        lastTime = now;
-
-        if (!isDragging) {
-          targetRotY += dt * 0.24;
-        }
-
-        rootGroup.rotation.y += (targetRotY - rootGroup.rotation.y) * 0.08;
-        rootGroup.rotation.x += (targetRotX - rootGroup.rotation.x) * 0.08;
-        shellMesh.rotation.y -= dt * 0.14;
-        coreMesh.rotation.y += dt * 0.45;
-        coreMesh.rotation.x += dt * 0.22;
-
-        const hovered = activeIndexRef.current;
-        const posAttr = packetGeom.getAttribute('position') as THREE.BufferAttribute;
-
-        for (let i = 0; i < satellites.length; i += 1) {
-          const sat = satellites[i];
-          const isHighlighted = hovered === i;
-          const targetScale = isHighlighted ? 1.65 : 1;
-          sat.mesh.scale.lerp(
-            tmpPoint.set(targetScale, targetScale, targetScale),
-            0.14
-          );
-          sat.material.color.set(
-            isHighlighted ? currentPalette.primary : currentPalette.secondary
-          );
-          sat.material.emissive.set(
-            isHighlighted ? currentPalette.primary : currentPalette.secondary
-          );
-          sat.material.emissiveIntensity = isHighlighted ? 1.15 : 0.35;
-          sat.lineMaterial.opacity = isHighlighted ? 0.92 : 0.25;
-
-          sat.packetT = (sat.packetT + dt * sat.packetSpeed) % 1;
-          sat.curve.getPoint(sat.packetT, tmpPoint);
-          posAttr.setXYZ(i, tmpPoint.x, tmpPoint.y, tmpPoint.z);
-        }
-        posAttr.needsUpdate = true;
-
-        renderer.render(scene, camera);
-      };
-
-      rafId = window.requestAnimationFrame(animate);
-
-      return {
-        setActive(nextActive: boolean) {
-          if (nextActive === active) return;
-          active = nextActive;
-          if (active) {
-            lastTime = performance.now();
-            rafId = window.requestAnimationFrame(animate);
-          } else if (rafId) {
-            window.cancelAnimationFrame(rafId);
-            rafId = 0;
-          }
-        },
-        setPalette(palette: ScenePalette) {
-          currentPalette = palette;
-          keyLight.color.set(palette.primary);
-          rimLight.color.set(palette.secondary);
-          shellMat.color.set(palette.primary);
-          shellMat.opacity = palette.isDark ? 0.24 : 0.32;
-          coreMat.color.set(palette.primary);
-          coreMat.emissive.set(palette.primary);
-          coreMat.emissiveIntensity = palette.isDark ? 0.65 : 0.35;
-          ringMat.color.set(palette.grid);
-          packetMat.color.set(palette.primary);
-          for (const sat of satellites) {
-            sat.lineMaterial.color.set(palette.primary);
-          }
-        },
-        dispose() {
-          active = false;
-          if (rafId) {
-            window.cancelAnimationFrame(rafId);
-          }
-          resizeObserver?.disconnect();
-          renderer.domElement.removeEventListener('pointerdown', onPointerDown);
-          renderer.domElement.removeEventListener('pointermove', onPointerMove);
-          window.removeEventListener('pointerup', onPointerUp);
-
-          shellGeom.dispose();
-          shellMat.dispose();
-          coreGeom.dispose();
-          coreMat.dispose();
-          ringGeom.dispose();
-          ringMat.dispose();
-          nodeGeom.dispose();
-          packetGeom.dispose();
-          packetMat.dispose();
-          for (const g of linkGeometries) g.dispose();
-          for (const s of satellites) {
-            s.material.dispose();
-            s.lineMaterial.dispose();
-          }
-          renderer.dispose();
-          renderer.domElement.remove();
-        },
-      };
-    },
+    (container: HTMLElement, initialPalette: ScenePalette): Scene3DHandle =>
+      createNetworkCoreScene({
+        container,
+        initialPalette,
+        nodeCount,
+        getActiveIndex: () => activeIndexRef.current,
+        onSelectIndex: (idx) => onSelectRef.current?.(idx),
+      }),
     [nodeCount]
   );
 
