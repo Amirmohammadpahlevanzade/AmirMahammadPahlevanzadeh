@@ -108,4 +108,31 @@ describe('CertificationsExplorer', () => {
       '/certs/sec-cert.png'
     );
   });
+
+  it('omits credential ID row when credentialId is undefined', () => {
+    const entriesWithoutId: HydratedCertificationEntry[] = [
+      { ...sampleEntries[0], credentialId: undefined },
+    ];
+
+    render(
+      <CertificationsExplorer
+        entries={entriesWithoutId}
+        categories={certificationsContent.categories}
+        ui={certificationsContent.ui}
+      />
+    );
+
+    expect(
+      screen.queryByText(certificationsContent.ui.credentialIdLabel)
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: certificationsContent.ui.viewDetailsLabel })
+    );
+
+    const dialog = screen.getByRole('dialog');
+    expect(
+      within(dialog).queryByText(certificationsContent.ui.credentialIdLabel)
+    ).not.toBeInTheDocument();
+  });
 });

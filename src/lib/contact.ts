@@ -1,8 +1,17 @@
 import {
-  contactFormSchema,
+  createContactFormSchema,
+  DEFAULT_CONTACT_VALIDATION_MESSAGES,
   type ContactActionResult,
   type ContactFormValues,
+  type ContactValidationMessages,
 } from '@/lib/contact-schema';
+
+export interface SubmitContactOptions {
+  validationMessages?: ContactValidationMessages;
+  genericError?: string;
+  networkError?: string;
+  reviewFieldsError?: string;
+}
 
 /**
  * Client-side contact form submission handler.
@@ -10,9 +19,13 @@ import {
  * (when configured) or simulates submission locally.
  */
 export async function submitContactForm(
-  rawValues: ContactFormValues
+  rawValues: ContactFormValues,
+  options: SubmitContactOptions = {}
 ): Promise<ContactActionResult> {
-  const parsed = contactFormSchema.safeParse(rawValues);
+  const schema = createContactFormSchema(
+    options.validationMessages ?? DEFAULT_CONTACT_VALIDATION_MESSAGES
+  );
+  const parsed = schema.safeParse(rawValues);
 
   if (!parsed.success) {
     const fieldErrors: Partial<Record<keyof ContactFormValues, string>> = {};
@@ -28,7 +41,9 @@ export async function submitContactForm(
 
     return {
       ok: false,
-      message: 'Please review the highlighted fields and try again.',
+      message:
+        options.reviewFieldsError ??
+        'Please review the highlighted fields and try again.',
       fieldErrors,
     };
   }
@@ -50,6 +65,7 @@ export async function submitContactForm(
         return {
           ok: false,
           message:
+            options.genericError ??
             'Unable to deliver your message right now. Please try again later.',
         };
       }
@@ -59,6 +75,7 @@ export async function submitContactForm(
       return {
         ok: false,
         message:
+          options.networkError ??
           'A network error occurred while submitting the form. Please try again.',
       };
     }

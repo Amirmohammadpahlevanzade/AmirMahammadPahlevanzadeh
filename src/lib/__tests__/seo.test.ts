@@ -20,6 +20,12 @@ describe('seo helpers', () => {
       name: 'ACO Battery',
     });
     expect(Array.isArray(jsonLd.alumniOf)).toBe(true);
+    expect(jsonLd.email).toBe('mailto:amirpz.anonymous@gmail.com');
+    expect(jsonLd.telephone).toBe('+989190962617');
+    expect(jsonLd.sameAs).toEqual([
+      'https://www.linkedin.com/in/amir-pahlevanzadeh-50484a454/',
+      'https://github.com/Amirmohammadpahlevanzade',
+    ]);
     expect(jsonLd.url).toBeUndefined();
   });
 });

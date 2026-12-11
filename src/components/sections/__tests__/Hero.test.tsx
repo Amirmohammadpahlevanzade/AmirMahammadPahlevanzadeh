@@ -29,6 +29,41 @@ describe('Hero', () => {
     expect(screen.getByText(siteConfig.identity.initials)).toBeInTheDocument();
   });
 
+  it('renders responsive mobile portrait source only when hasProfilePhoto and hasMobilePhoto are true', () => {
+    const { container, rerender } = render(
+      <Hero hasProfilePhoto={true} hasMobilePhoto={true} hasResumeFile={false} />
+    );
+
+    const source = container.querySelector('picture source');
+    expect(source).not.toBeNull();
+    expect(source).toHaveAttribute('srcset', siteConfig.links.profilePhotoMobile);
+    expect(source).toHaveAttribute('media', '(max-width: 767px)');
+
+    rerender(
+      <Hero hasProfilePhoto={true} hasMobilePhoto={false} hasResumeFile={false} />
+    );
+    expect(container.querySelector('picture source')).toBeNull();
+  });
+
+  it('renders verified role context, location, and topology telemetry dock', () => {
+    render(<Hero hasProfilePhoto={true} hasMobilePhoto={true} hasResumeFile={false} />);
+
+    expect(screen.getByText(siteConfig.identity.currentRoleBadge)).toBeInTheDocument();
+    expect(screen.getByText(siteConfig.identity.location)).toBeInTheDocument();
+    expect(screen.getByText('Core Network')).toBeInTheDocument();
+    expect(screen.getByText('Virtualization')).toBeInTheDocument();
+  });
+
+  it('handles pointer movement safely without matchMedia in jsdom', () => {
+    render(<Hero hasProfilePhoto={true} hasResumeFile={false} />);
+
+    const section = screen.getByRole('region', { name: 'Introduction' });
+    expect(() => {
+      fireEvent.mouseMove(section, { clientX: 320, clientY: 180 });
+      fireEvent.mouseLeave(section);
+    }).not.toThrow();
+  });
+
   it('hides Resume button when hasResumeFile is false', () => {
     render(<Hero hasProfilePhoto={false} hasResumeFile={false} />);
 

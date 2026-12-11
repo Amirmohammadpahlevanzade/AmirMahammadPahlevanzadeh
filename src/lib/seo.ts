@@ -1,8 +1,9 @@
-import { siteConfig } from '@/content/site';
-import { aboutContent } from '@/content/about';
-import { experienceContent } from '@/content/experience';
-import { educationContent } from '@/content/education';
-import { skillsContent } from '@/content/skills';
+import type { Language } from '@/components/providers/LanguageProvider';
+import { getSiteConfig } from '@/content/site';
+import { getAboutContent } from '@/content/about';
+import { getExperienceContent } from '@/content/experience';
+import { getEducationContent } from '@/content/education';
+import { getSkillsContent } from '@/content/skills';
 
 const FALLBACK_LOCAL_URL = 'http://localhost:3000';
 
@@ -11,7 +12,7 @@ const FALLBACK_LOCAL_URL = 'http://localhost:3000';
  * Falls back to localhost during local builds when VITE_SITE_URL is unset.
  */
 export function getSiteUrl(): string {
-  const raw = siteConfig.seo.siteUrl.trim();
+  const raw = getSiteConfig('en').seo.siteUrl.trim();
   if (!raw) {
     return FALLBACK_LOCAL_URL;
   }
@@ -33,15 +34,23 @@ export function hasConfiguredProductionUrl(): boolean {
  * Generates Schema.org Person structured data (JSON-LD) using strictly verified facts.
  * Uses the formal full name ("Amir Mohammad Pahlevanzadeh") as specified for metadata/JSON-LD.
  */
-export function buildPersonJsonLd(): Record<string, unknown> {
-  const { identity, links } = siteConfig;
+export function buildPersonJsonLd(
+  language: Language = 'en'
+): Record<string, unknown> {
+  const { identity, links } = getSiteConfig(language);
+  const aboutContent = getAboutContent(language);
+  const experienceContent = getExperienceContent(language);
+  const educationContent = getEducationContent(language);
+  const skillsContent = getSkillsContent(language);
+
   const currentRole = experienceContent.entries.find((entry) => entry.isCurrent);
   const allSkills = skillsContent.groups.flatMap((group) => group.skills);
-  const sameAs = [links.linkedinUrl.trim()].filter(Boolean);
+  const sameAs = [links.linkedinUrl.trim(), links.githubUrl.trim()].filter(Boolean);
 
   const jsonLd: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'Person',
+    inLanguage: language,
     name: identity.formalName,
     alternateName: identity.name,
     jobTitle: identity.title,
@@ -75,6 +84,10 @@ export function buildPersonJsonLd(): Record<string, unknown> {
 
   if (links.email.trim()) {
     jsonLd.email = `mailto:${links.email.trim()}`;
+  }
+
+  if (links.phone.trim()) {
+    jsonLd.telephone = links.phone.trim();
   }
 
   return jsonLd;

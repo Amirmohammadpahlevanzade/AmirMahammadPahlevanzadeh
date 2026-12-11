@@ -1,3 +1,5 @@
+import type { Language } from '@/components/providers/LanguageProvider';
+
 export type CertificationCategory =
   | 'all'
   | 'networking'
@@ -19,10 +21,10 @@ export interface CertificationEntry {
   subtitle?: string;
   issuer: string;
   issuerShort: string;
-  /** Verification URL provided only for issuers with a stated website (MFTPlus, Cando, RetterCorp) */
+  /** Verification URL provided only for issuers with a stated website (MFTPlus, Cando, RetterCorp, Cisco Networking Academy) */
   issuerWebsite?: string;
   credentialType: string;
-  credentialId: string;
+  credentialId?: string;
   /** ISO start date (YYYY-MM-DD) when a course period is available */
   periodStart?: string;
   /** ISO end date (YYYY-MM-DD) when a course period is available */
@@ -46,6 +48,7 @@ export interface CertificationsContent {
   sectionTitle: string;
   sectionDescription: string;
   summaryLabels: {
+    summaryAriaLabel: string;
     totalCertificates: string;
     totalIssuers: string;
   };
@@ -58,12 +61,14 @@ export interface CertificationsContent {
     freeCourseLabel: string;
     verifyLabel: string;
     copyIdLabel: string;
+    copyShortLabel: string;
     copiedLabel: string;
     viewDetailsLabel: string;
     singleDayLabel: string;
     achievedLabel: string;
     emptyStateLabel: string;
     certificatePreviewAltPrefix: string;
+    filterGroupAriaLabel: string;
   };
   categories: CertificationFilterOption[];
   entries: CertificationEntry[];
@@ -207,6 +212,52 @@ const RAW_CERTIFICATIONS: CertificationEntry[] = [
     completionNote:
       'Free RetterCorp course completion certificate (not an official exam credential).',
   },
+  {
+    slug: 'netacad-networking-basics',
+    title: 'Networking Basics',
+    issuer: 'Cisco Networking Academy',
+    issuerShort: 'Cisco NetAcad',
+    issuerWebsite: 'https://www.netacad.com',
+    credentialType: 'Certificate of Course Completion',
+    singleDate: '2026-12-09',
+    category: 'networking',
+    isFreeCourseCompletion: false,
+  },
+  {
+    slug: 'netacad-operating-systems-basics',
+    title: 'Operating Systems Basics',
+    issuer: 'Cisco Networking Academy',
+    issuerShort: 'Cisco NetAcad',
+    issuerWebsite: 'https://www.netacad.com',
+    credentialType: 'Certificate of Course Completion',
+    credentialId: '3d5c218a-875c-463e-9205-5dca878b7a55',
+    singleDate: '2026-12-09',
+    category: 'systems-virtualization',
+    isFreeCourseCompletion: false,
+  },
+  {
+    slug: 'netacad-computer-hardware-basics',
+    title: 'Computer Hardware Basics',
+    issuer: 'Cisco Networking Academy',
+    issuerShort: 'Cisco NetAcad',
+    issuerWebsite: 'https://www.netacad.com',
+    credentialType: 'Certificate of Course Completion',
+    singleDate: '2026-12-09',
+    category: 'help-desk-hardware',
+    isFreeCourseCompletion: false,
+  },
+  {
+    slug: 'netacad-it-customer-support-basics',
+    title: 'IT Customer Support Basics',
+    issuer: 'Cisco Networking Academy',
+    issuerShort: 'Cisco NetAcad',
+    issuerWebsite: 'https://www.netacad.com',
+    credentialType: 'Certificate of Course Completion',
+    credentialId: '51768410-9505-4ae8-b76c-3168144579d6',
+    singleDate: '2026-12-09',
+    category: 'help-desk-hardware',
+    isFreeCourseCompletion: false,
+  },
 ];
 
 /**
@@ -245,6 +296,7 @@ export const certificationsContent: CertificationsContent = {
   sectionDescription:
     'Verified course completions and certificates of excellence across networking, security, virtualization, Linux, and technical support.',
   summaryLabels: {
+    summaryAriaLabel: 'Certification summary',
     totalCertificates: 'Certifications',
     totalIssuers: 'Issuers',
   },
@@ -257,12 +309,14 @@ export const certificationsContent: CertificationsContent = {
     freeCourseLabel: 'Course completion',
     verifyLabel: 'Verify issuer',
     copyIdLabel: 'Copy credential ID',
+    copyShortLabel: 'Copy',
     copiedLabel: 'Copied',
     viewDetailsLabel: 'Details',
     singleDayLabel: 'Single-day course',
     achievedLabel: 'Completed',
     emptyStateLabel: 'No certifications match the selected category.',
     certificatePreviewAltPrefix: 'Certificate preview for',
+    filterGroupAriaLabel: 'Filter certifications by category',
   },
   categories: [
     { id: 'all', label: 'All' },
@@ -274,3 +328,145 @@ export const certificationsContent: CertificationsContent = {
   ],
   entries: sortedCertifications,
 };
+
+const FA_ISSUER_MAP: Record<string, { issuer: string; issuerShort: string }> = {
+  'Tehran Institute of Technology (MFTPlus)': {
+    issuer: 'مجتمع فنی تهران (MFTPlus)',
+    issuerShort: 'مجتمع فنی تهران',
+  },
+  'Cando Engineering Academy': {
+    issuer: 'آکادمی مهندسی کندو (Cando)',
+    issuerShort: 'آکادمی کندو',
+  },
+  'Lian Group / Lian Academy': {
+    issuer: 'گروه و آکادمی لیان (Lian Academy)',
+    issuerShort: 'آکادمی لیان',
+  },
+  'RetterCorp Academy': {
+    issuer: 'آکادمی RetterCorp',
+    issuerShort: 'RetterCorp',
+  },
+  'Cisco Networking Academy': {
+    issuer: 'آکادمی شبکه سیسکو (Cisco Networking Academy)',
+    issuerShort: 'Cisco NetAcad',
+  },
+};
+
+const FA_CREDENTIAL_TYPE_MAP: Record<string, string> = {
+  'Certificate of Completion': 'گواهی پایان دوره',
+  'Certificate of Course Completion': 'گواهی پایان دوره',
+  'Certificate of Excellence': 'گواهینامه عالی',
+  'Certificate of Appreciation': 'گواهی تقدیر و پایان دوره',
+};
+
+const FA_DURATION_MAP: Record<string, string> = {
+  '30 h': '۳۰ ساعت',
+  '42 h': '۴۲ ساعت',
+  '75 h': '۷۵ ساعت',
+  '24 h': '۲۴ ساعت',
+  '1 h 14 min': '۱ ساعت و ۱۴ دقیقه',
+  '1 h 16 min': '۱ ساعت و ۱۶ دقیقه',
+};
+
+const FA_CERT_OVERRIDES: Record<
+  string,
+  Partial<Pick<CertificationEntry, 'title' | 'completionNote'>>
+> = {
+  'mftplus-windows-10': {
+    title: 'نصب و پیکربندی Windows 10',
+  },
+  'cando-vcf-9': {
+    title: 'آشنایی فنی با VMware Cloud Foundation 9 (VCF 9)',
+  },
+  'cando-mtcna': {
+    title: 'MTCNA – مدرک شبکه MikroTik',
+  },
+  'rettercorp-help-desk': {
+    title: 'پشتیبانی فنی حرفه‌ای و Help Desk',
+    completionNote:
+      'گواهی پایان دوره رایگان آکادمی RetterCorp (مدرک آزمون رسمی محسوب نمی‌شود).',
+  },
+  'rettercorp-pc-hardware': {
+    title: 'سخت‌افزار کامپیوتر: قطعات، سازگاری و اسمبل',
+    completionNote:
+      'گواهی پایان دوره رایگان آکادمی RetterCorp (مدرک آزمون رسمی محسوب نمی‌شود).',
+  },
+  'netacad-networking-basics': {
+    title: 'مبانی شبکه (Networking Basics)',
+  },
+  'netacad-operating-systems-basics': {
+    title: 'مبانی سیستم‌عامل‌ها (Operating Systems Basics)',
+  },
+  'netacad-computer-hardware-basics': {
+    title: 'مبانی سخت‌افزار کامپیوتر (Computer Hardware Basics)',
+  },
+  'netacad-it-customer-support-basics': {
+    title: 'مبانی پشتیبانی فنی و مشتریان IT (IT Customer Support Basics)',
+  },
+};
+
+const sortedCertificationsFa: CertificationEntry[] = sortedCertifications.map(
+  (entry) => {
+    const mappedIssuer = FA_ISSUER_MAP[entry.issuer];
+    const override = FA_CERT_OVERRIDES[entry.slug];
+
+    return {
+      ...entry,
+      title: override?.title ?? entry.title,
+      issuer: mappedIssuer?.issuer ?? entry.issuer,
+      issuerShort: mappedIssuer?.issuerShort ?? entry.issuerShort,
+      credentialType:
+        FA_CREDENTIAL_TYPE_MAP[entry.credentialType] ?? entry.credentialType,
+      duration: entry.duration
+        ? (FA_DURATION_MAP[entry.duration] ?? entry.duration)
+        : undefined,
+      completionNote: override?.completionNote ?? entry.completionNote,
+    };
+  }
+);
+
+export const certificationsContentFa: CertificationsContent = {
+  sectionIndex: '۰۴',
+  sectionLabel: 'مدارک و دوره‌ها',
+  sectionTitle: 'آموزش‌ها و گواهینامه‌ها',
+  sectionDescription:
+    'دوره‌های گذرانده‌شده و گواهینامه‌های معتبر در حوزه‌های شبکه، امنیت، مجازی‌سازی، لینوکس و پشتیبانی فنی.',
+  summaryLabels: {
+    summaryAriaLabel: 'خلاصه گواهینامه‌ها',
+    totalCertificates: 'گواهینامه',
+    totalIssuers: 'مؤسسه آموزشی',
+  },
+  ui: {
+    credentialIdLabel: 'شناسه گواهینامه',
+    periodLabel: 'بازه دوره',
+    durationLabel: 'مدت دوره',
+    issuerLabel: 'مؤسسه صادرکننده',
+    typeLabel: 'نوع مدرک',
+    freeCourseLabel: 'دوره‌های تکمیل‌شده رایگان',
+    verifyLabel: 'سایت مؤسسه',
+    copyIdLabel: 'کپی شناسه گواهینامه',
+    copyShortLabel: 'کپی',
+    copiedLabel: 'کپی شد',
+    viewDetailsLabel: 'جزئیات',
+    singleDayLabel: 'دوره یک‌روزه',
+    achievedLabel: 'تاریخ اخذ',
+    emptyStateLabel: 'گواهینامه‌ای در این دسته‌بندی یافت نشد.',
+    certificatePreviewAltPrefix: 'تصویر گواهینامه',
+    filterGroupAriaLabel: 'فیلتر گواهینامه‌ها بر اساس دسته‌بندی',
+  },
+  categories: [
+    { id: 'all', label: 'همه' },
+    { id: 'networking', label: 'شبکه' },
+    { id: 'security', label: 'امنیت' },
+    { id: 'systems-virtualization', label: 'سیستم‌ها و مجازی‌سازی' },
+    { id: 'linux', label: 'لینوکس' },
+    { id: 'help-desk-hardware', label: 'پشتیبانی و سخت‌افزار' },
+  ],
+  entries: sortedCertificationsFa,
+};
+
+export function getCertificationsContent(
+  language: Language
+): CertificationsContent {
+  return language === 'fa' ? certificationsContentFa : certificationsContent;
+}

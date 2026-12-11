@@ -1,3 +1,5 @@
+import type { Language } from '@/components/providers/LanguageProvider';
+
 export interface EducationEntry {
   id: string;
   institution: string;
@@ -44,3 +46,35 @@ export const educationContent: EducationContent = {
     },
   ],
 };
+
+export const educationContentFa: EducationContent = {
+  sectionIndex: '۰۵',
+  sectionLabel: 'تحصیلات',
+  sectionTitle: 'سوابق تحصیلی',
+  sectionDescription:
+    'تحصیلات دانشگاهی در رشته‌های فناوری اطلاعات و مهندسی کامپیوتر.',
+  inProgressLabel: 'در حال تحصیل',
+  completedLabel: 'فارغ‌التحصیل',
+  entries: [
+    {
+      id: 'islamic-azad-university-msc-it',
+      institution: 'دانشگاه آزاد اسلامی',
+      degree: 'کارشناسی ارشد',
+      field: 'فناوری اطلاعات',
+      period: 'مهر ۱۴۰۵ – تاکنون',
+      inProgress: true,
+    },
+    {
+      id: 'payame-noor-university-bsc-ce',
+      institution: 'دانشگاه پیام نور',
+      degree: 'کارشناسی',
+      field: 'مهندسی کامپیوتر',
+      period: 'دی ۱۳۹۹ – دی ۱۴۰۳',
+      inProgress: false,
+    },
+  ],
+};
+
+export function getEducationContent(language: Language): EducationContent {
+  return language === 'fa' ? educationContentFa : educationContent;
+}

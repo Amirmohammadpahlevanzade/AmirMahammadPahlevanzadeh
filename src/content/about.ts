@@ -1,3 +1,5 @@
+import type { Language } from '@/components/providers/LanguageProvider';
+
 export interface AtAGlanceItem {
   label: string;
   value: string;
@@ -25,8 +27,7 @@ export const aboutContent: AboutContent = {
   headlineSummary:
     'Result-oriented IT Specialist bridging network infrastructure, physical connectivity, and reliable user support.',
   paragraphs: [
-    'Result-oriented IT Specialist with expertise in both network infrastructure and technical support. I bridge the gap between physical connectivity and user support, ensuring that networks are not only well-wired but also fully functional and user-friendly.',
-    // TODO: Paste the remaining full About text from LinkedIn here once available.
+    'I am an IT Specialist focused on network infrastructure and technical support. My approach is to bridge the gap between underlying IT infrastructure and end-user experience by designing, implementing, and maintaining reliable, well-structured networks that ensure stable performance, seamless connectivity, and dependable operation.',
   ],
   atAGlanceTitle: 'At a Glance',
   atAGlance: [
@@ -36,7 +37,7 @@ export const aboutContent: AboutContent = {
     },
     {
       label: 'Location',
-      value: 'Iran',
+      value: 'Iran - Ardabil',
     },
     {
       label: 'Education in Progress',
@@ -53,3 +54,42 @@ export const aboutContent: AboutContent = {
     'Technical Support',
   ],
 };
+
+export const aboutContentFa: AboutContent = {
+  sectionIndex: '۰۱',
+  sectionLabel: 'درباره من',
+  sectionTitle: 'پیوند زیرساخت فیزیکی و پشتیبانی کاربردی',
+  headlineSummary:
+    'کارشناس نتیجه‌محور فناوری اطلاعات؛ پلی میان زیرساخت پایدار شبکه و پشتیبانی مطمئن کاربران.',
+  paragraphs: [
+    'کارشناس فناوری اطلاعات با تمرکز بر زیرساخت شبکه و پشتیبانی فنی هستم. رویکرد من ایجاد پیوندی مؤثر میان زیرساخت‌های فنی و تجربه کاربران نهایی است؛ با هدف طراحی، پیاده‌سازی و نگهداری شبکه‌هایی استاندارد، پایدار و قابل‌اعتماد که عملکردی روان و بدون اختلال را تضمین کنند.',
+  ],
+  atAGlanceTitle: 'در یک نگاه',
+  atAGlance: [
+    {
+      label: 'موقعیت فعلی',
+      value: 'کارشناس شبکه و زیرساخت در شرکت آکو باتری (ACO Battery)',
+    },
+    {
+      label: 'محل سکونت',
+      value: 'ایران — اردبیل',
+    },
+    {
+      label: 'تحصیلات در حال انجام',
+      value: 'کارشناسی ارشد فناوری اطلاعات — دانشگاه آزاد اسلامی',
+    },
+  ],
+  focusAreasLabel: 'حوزه‌های تمرکز',
+  focusAreas: [
+    'زیرساخت شبکه',
+    'مجازی‌سازی',
+    'Windows Server',
+    'Veeam Backup & Replication',
+    'عیب‌یابی شبکه',
+    'پشتیبانی فنی',
+  ],
+};
+
+export function getAboutContent(language: Language): AboutContent {
+  return language === 'fa' ? aboutContentFa : aboutContent;
+}
