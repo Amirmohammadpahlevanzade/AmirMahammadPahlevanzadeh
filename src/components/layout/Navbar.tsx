@@ -5,6 +5,8 @@ import { Menu, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Button } from '@/components/ui/button';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
+import { LanguageToggle } from '@/components/layout/LanguageToggle';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 import { cn } from '@/lib/utils';
 import type { NavItem } from '@/content/site';
 
@@ -20,6 +22,11 @@ const DEFAULT_NAV_ITEMS: NavItem[] = [
 interface NavbarProps {
   brandInitials?: string;
   brandAriaLabel?: string;
+  primaryNavAriaLabel?: string;
+  mobileNavAriaLabel?: string;
+  mobileMenuTitle?: string;
+  openMenuAriaLabel?: string;
+  closeMenuAriaLabel?: string;
   navItems?: NavItem[];
   ctaLabel?: string;
   ctaHref?: string;
@@ -27,16 +34,22 @@ interface NavbarProps {
 
 /**
  * Sticky single-row navigation bar with blur backdrop,
- * IntersectionObserver active-section highlighting, theme toggle,
+ * IntersectionObserver active-section highlighting, theme & language toggles,
  * and an accessible Radix-powered mobile drawer menu.
  */
 export function Navbar({
   brandInitials = 'AP',
   brandAriaLabel = 'Amir Pahlevanzadeh — Home',
+  primaryNavAriaLabel = 'Primary navigation',
+  mobileNavAriaLabel = 'Mobile navigation',
+  mobileMenuTitle = 'Navigation',
+  openMenuAriaLabel = 'Open navigation menu',
+  closeMenuAriaLabel = 'Close navigation menu',
   navItems = DEFAULT_NAV_ITEMS,
   ctaLabel = 'Contact',
   ctaHref = '#contact',
 }: NavbarProps) {
+  const { isRtl } = useLanguage();
   const [activeSection, setActiveSection] = React.useState<string>('');
   const [isScrolled, setIsScrolled] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
@@ -110,27 +123,27 @@ export function Navbar({
   return (
     <header
       className={cn(
-        'sticky top-0 z-40 w-full transition-colors duration-200',
+        'sticky top-0 z-40 w-full transition-all duration-300',
         isScrolled
-          ? 'border-b border-border bg-[var(--surface-glass)] backdrop-blur-md'
-          : 'border-b border-transparent bg-background/70 backdrop-blur-sm'
+          ? 'border-b border-border/80 bg-[var(--surface-glass)] shadow-[0_12px_32px_-24px_rgba(6,182,212,0.35)] backdrop-blur-xl'
+          : 'border-b border-transparent bg-background/70 backdrop-blur-md'
       )}
     >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
-        {/* Zone 1: Monogram Brand Mark */}
+        {/* Zone 1: Isometric 3D-Framed Monogram Brand Mark */}
         <a
           href="#top"
           aria-label={brandAriaLabel}
           onClick={() => setActiveSection('')}
-          className="group inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-strong bg-surface font-display text-sm font-semibold tracking-tight text-foreground transition-colors duration-150 hover:border-primary hover:text-primary whitespace-nowrap"
+          className="group relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-strong bg-surface font-display text-sm font-bold tracking-tight text-foreground shadow-[2px_2px_0_0_var(--border-strong)] transition-all duration-200 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:border-primary hover:text-primary hover:shadow-[3px_3px_0_0_var(--primary)] whitespace-nowrap"
         >
           {brandInitials}
         </a>
 
         {/* Zone 2: Primary Desktop Navigation */}
         <nav
-          aria-label="Primary navigation"
-          className="hidden md:flex items-center gap-1 lg:gap-2"
+          aria-label={primaryNavAriaLabel}
+          className="hidden md:flex items-center gap-1 rounded-full border border-border/60 bg-surface/50 px-1.5 py-1 backdrop-blur-md lg:gap-1.5"
         >
           {navItems.map((item) => {
             const isActive = activeSection === item.id;
@@ -140,28 +153,35 @@ export function Navbar({
                 href={item.href}
                 aria-current={isActive ? 'location' : undefined}
                 className={cn(
-                  'relative px-3 py-2 text-sm font-medium transition-colors duration-150 whitespace-nowrap shrink-0',
+                  'relative inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors duration-150 whitespace-nowrap shrink-0',
                   isActive
                     ? 'text-primary'
                     : 'text-muted-foreground hover:text-foreground'
                 )}
               >
-                {item.label}
                 {isActive && (
                   <motion.span
                     layoutId="navbar-active-underline"
                     transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                    className="absolute inset-x-3 bottom-0.5 h-0.5 rounded-full bg-primary"
+                    className="absolute inset-0 -z-10 rounded-full border border-primary/25 bg-primary-soft"
                     aria-hidden="true"
                   />
                 )}
+                {isActive && (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-primary shadow-[0_0_8px_var(--primary)]"
+                    aria-hidden="true"
+                  />
+                )}
+                <span>{item.label}</span>
               </a>
             );
           })}
         </nav>
 
-        {/* Zone 3: Theme Toggle + Contact CTA (Desktop) & Mobile Drawer Trigger */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Zone 3: Language + Theme Toggles + Contact CTA (Desktop) & Mobile Drawer Trigger */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <LanguageToggle />
           <ThemeToggle />
 
           <Button
@@ -183,7 +203,7 @@ export function Navbar({
                 variant="ghost"
                 size="icon"
                 className="md:hidden h-10 w-10"
-                aria-label="Open navigation menu"
+                aria-label={openMenuAriaLabel}
                 aria-expanded={mobileMenuOpen}
               >
                 <Menu className="h-5 w-5" aria-hidden="true" />
@@ -194,18 +214,23 @@ export function Navbar({
               <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 md:hidden" />
               <DialogPrimitive.Content
                 aria-describedby={undefined}
-                className="fixed inset-y-0 right-0 z-50 flex w-full max-w-xs flex-col border-l border-border bg-surface p-6 shadow-2xl duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right md:hidden"
+                className={cn(
+                  'fixed inset-y-0 z-50 flex w-full max-w-xs flex-col bg-surface p-6 shadow-2xl duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out md:hidden',
+                  isRtl
+                    ? 'left-0 border-r border-border data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left'
+                    : 'right-0 border-l border-border data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right'
+                )}
               >
                 <div className="flex items-center justify-between border-b border-border pb-4">
                   <DialogPrimitive.Title className="font-display text-sm font-semibold tracking-tight text-foreground">
-                    Navigation
+                    {mobileMenuTitle}
                   </DialogPrimitive.Title>
                   <DialogPrimitive.Close asChild>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label="Close navigation menu"
+                      aria-label={closeMenuAriaLabel}
                       className="h-9 w-9"
                     >
                       <X className="h-4 w-4" aria-hidden="true" />
@@ -214,7 +239,7 @@ export function Navbar({
                 </div>
 
                 <nav
-                  aria-label="Mobile navigation"
+                  aria-label={mobileNavAriaLabel}
                   className="mt-6 flex flex-1 flex-col gap-1"
                 >
                   {navItems.map((item, idx) => {
