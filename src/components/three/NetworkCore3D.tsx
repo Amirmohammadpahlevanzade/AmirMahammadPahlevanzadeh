@@ -51,6 +51,7 @@ const GLOBE_FRAG = /* glsl */ `
   uniform vec3 uBase;
   uniform float uIsDark;
   uniform float uTime;
+  uniform vec2 uPointer;
 
   varying vec3 vNormalWorld;
   varying vec3 vViewDir;
@@ -62,6 +63,10 @@ const GLOBE_FRAG = /* glsl */ `
     float ndv = clamp(dot(N, V), 0.0, 1.0);
     float fresnel = pow(1.0 - ndv, 3.1);
 
+    // Cursor-reactive rim spotlight on the globe surface
+    vec3 pointerDir = normalize(vec3(uPointer.x * 0.85, uPointer.y * 0.85, 1.0));
+    float cursorSpec = pow(max(0.0, dot(N, pointerDir)), 6.0) * 0.35;
+
     // Subtle architectural latitude / longitude hairlines
     vec3 p = normalize(vLocalPos);
     float lat = abs(fract(p.y * 5.0) - 0.5);
@@ -69,14 +74,45 @@ const GLOBE_FRAG = /* glsl */ `
     float lon = abs(fract(lonAngle * 6.0) - 0.5);
     float gridLat = 1.0 - smoothstep(0.0, 0.035, lat);
     float gridLon = 1.0 - smoothstep(0.0, 0.035, lon);
-    float grid = max(gridLat, gridLon) * (0.14 + 0.1 * fresnel);
+    float grid = max(gridLat, gridLon) * (0.14 + 0.12 * fresnel + cursorSpec * 0.3);
 
     vec3 rimColor = mix(uSecondary, uPrimary, 0.55 + 0.45 * sin(uTime * 0.6 + p.y * 2.0));
-    float rimStrength = uIsDark > 0.5 ? 0.85 : 0.62;
+    float rimStrength = uIsDark > 0.5 ? 0.88 : 0.62;
     vec3 col = mix(uBase, rimColor, fresnel * rimStrength);
     col += uPrimary * grid * (uIsDark > 0.5 ? 0.55 : 0.35);
+    col += uPrimary * cursorSpec * (uIsDark > 0.5 ? 0.65 : 0.35);
 
     float alpha = mix(uIsDark > 0.5 ? 0.88 : 0.42, 0.96, fresnel);
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+const HALO_VERT = /* glsl */ `
+  varying vec3 vNormalWorld;
+  varying vec3 vViewDir;
+
+  void main() {
+    vec4 worldPos = modelMatrix * vec4(position, 1.0);
+    vNormalWorld = normalize(mat3(modelMatrix) * normal);
+    vViewDir = normalize(cameraPosition - worldPos.xyz);
+    gl_Position = projectionMatrix * viewMatrix * worldPos;
+  }
+`;
+
+const HALO_FRAG = /* glsl */ `
+  uniform vec3 uPrimary;
+  uniform vec3 uSecondary;
+  uniform float uIsDark;
+
+  varying vec3 vNormalWorld;
+  varying vec3 vViewDir;
+
+  void main() {
+    vec3 N = normalize(vNormalWorld);
+    vec3 V = normalize(vViewDir);
+    float rim = pow(clamp(0.62 - dot(N, V), 0.0, 1.0), 3.6);
+    vec3 col = mix(uSecondary, uPrimary, 0.6);
+    float alpha = rim * (uIsDark > 0.5 ? 0.55 : 0.24);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -248,10 +284,32 @@ export function createNetworkCoreScene({
       },
       uIsDark: { value: initialPalette.isDark ? 1.0 : 0.0 },
       uTime: { value: 0 },
+      uPointer: { value: new THREE.Vector2(0, 0) },
     },
   });
   materials.push(globeMat);
   rootGroup.add(new THREE.Mesh(globeGeom, globeMat));
+
+  // 1b. Outer BackSide Atmospheric Fresnel Halo
+  const haloGeom = new THREE.SphereGeometry(1.56, 48, 48);
+  geometries.push(haloGeom);
+  const haloMat = new THREE.ShaderMaterial({
+    vertexShader: HALO_VERT,
+    fragmentShader: HALO_FRAG,
+    side: THREE.BackSide,
+    transparent: true,
+    depthWrite: false,
+    blending: initialPalette.isDark
+      ? THREE.AdditiveBlending
+      : THREE.NormalBlending,
+    uniforms: {
+      uPrimary: { value: new THREE.Color(initialPalette.primary) },
+      uSecondary: { value: new THREE.Color(initialPalette.secondary) },
+      uIsDark: { value: initialPalette.isDark ? 1.0 : 0.0 },
+    },
+  });
+  materials.push(haloMat);
+  rootGroup.add(new THREE.Mesh(haloGeom, haloMat));
 
   // 2. 3,200-Particle Fibonacci Lattice Shell
   const particleCount = 3200;
@@ -500,6 +558,7 @@ export function createNetworkCoreScene({
     gyroRing.rotation.z += dt * 0.12;
 
     globeMat.uniforms.uTime.value = elapsed;
+    (globeMat.uniforms.uPointer.value as THREE.Vector2).lerp(pointer, 0.08);
     particlesMat.uniforms.uTime.value = elapsed;
 
     const activeIdx = getActiveIndex();
@@ -573,12 +632,23 @@ export function createNetworkCoreScene({
       );
       globeMat.uniforms.uIsDark.value = isDarkVal;
 
+      (haloMat.uniforms.uPrimary.value as THREE.Color).set(palette.primary);
+      (haloMat.uniforms.uSecondary.value as THREE.Color).set(palette.secondary);
+      haloMat.uniforms.uIsDark.value = isDarkVal;
+      if (haloMat.blending !== blending) {
+        haloMat.blending = blending;
+        haloMat.needsUpdate = true;
+      }
+
       (particlesMat.uniforms.uPrimary.value as THREE.Color).set(palette.primary);
       (particlesMat.uniforms.uSecondary.value as THREE.Color).set(
         palette.secondary
       );
       particlesMat.uniforms.uIsDark.value = isDarkVal;
-      particlesMat.blending = blending;
+      if (particlesMat.blending !== blending) {
+        particlesMat.blending = blending;
+        particlesMat.needsUpdate = true;
+      }
 
       gyroMat.color.set(palette.primary);
       gyroMat.opacity = palette.isDark ? 0.22 : 0.26;
@@ -587,7 +657,10 @@ export function createNetworkCoreScene({
         const c = i % 2 === 0 ? palette.primary : palette.secondary;
         (anchor.arcMat.uniforms.uColor.value as THREE.Color).set(c);
         anchor.arcMat.uniforms.uIsDark.value = isDarkVal;
-        anchor.arcMat.blending = blending;
+        if (anchor.arcMat.blending !== blending) {
+          anchor.arcMat.blending = blending;
+          anchor.arcMat.needsUpdate = true;
+        }
       });
     },
     dispose() {
