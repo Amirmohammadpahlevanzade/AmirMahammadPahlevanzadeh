@@ -118,7 +118,7 @@ export function ContactForm({ labels, onActivityChange }: ContactFormProps) {
       <div
         role="status"
         aria-live="polite"
-        className="glass-panel holo-border flex flex-col items-start gap-4 rounded-2xl border border-primary/45 p-6 sm:p-8"
+        className="glass-panel holo-border flex h-full flex-col items-start gap-4 rounded-2xl border border-primary/45 p-6 sm:p-8"
       >
         <div className="flex w-full items-center justify-between border-b border-border/80 pb-3 font-mono text-[11px] text-primary">
           <span dir="ltr">SYS.TRANSMIT // ACK 200</span>
@@ -156,7 +156,7 @@ export function ContactForm({ labels, onActivityChange }: ContactFormProps) {
     <form
       onSubmit={handleSubmit(onSubmit)}
       noValidate
-      className="glass-panel holo-border space-y-5 rounded-2xl border border-border p-6 sm:p-8"
+      className="glass-panel holo-border flex h-full flex-col gap-5 rounded-2xl border border-border p-6 sm:p-8"
     >
       <div className="flex items-center justify-between gap-2 border-b border-border/80 pb-3.5">
         <span
@@ -249,7 +249,7 @@ export function ContactForm({ labels, onActivityChange }: ContactFormProps) {
         </div>
       </div>
 
-      <div className="space-y-2">
+      <div className="flex flex-1 flex-col gap-2">
         <Label htmlFor="contact-message" className="font-mono text-xs">
           {labels.messageLabel}
         </Label>
@@ -262,6 +262,7 @@ export function ContactForm({ labels, onActivityChange }: ContactFormProps) {
             errors.message ? 'contact-message-error' : undefined
           }
           disabled={isSubmitting}
+          className="flex-1"
           onFocus={signalTyping}
           {...register('message', { onChange: signalTyping })}
         />

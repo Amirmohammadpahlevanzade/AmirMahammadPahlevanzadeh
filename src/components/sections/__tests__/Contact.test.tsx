@@ -111,4 +111,23 @@ describe('Contact', () => {
     const directParent = channelsHeading.parentElement?.parentElement;
     expect(directParent).toHaveClass('flex', 'flex-col', 'justify-between', 'gap-6');
   });
+
+  it('places secondary channels in a 2-column grid without repeating the phone number', () => {
+    render(
+      <LanguageProvider initialLanguage="en">
+        <Contact />
+      </LanguageProvider>
+    );
+
+    const telegramLink = screen.getByRole('link', { name: /Telegram/i });
+    const linkedInLink = screen.getByRole('link', {
+      name: /Connect on LinkedIn/i,
+    });
+    expect(telegramLink.parentElement).toHaveClass('grid', 'sm:grid-cols-2');
+    expect(linkedInLink.parentElement).toBe(telegramLink.parentElement);
+
+    // Phone number appears once on Mobile, not repeated on Telegram/WhatsApp
+    expect(screen.getAllByText('+989190962617')).toHaveLength(1);
+    expect(screen.getByText('amirpz.anonymous@gmail.com')).toBeInTheDocument();
+  });
 });

@@ -130,7 +130,7 @@ export function Hero({
               ? { x: portraitX, y: portraitY }
               : undefined
           }
-          className="pointer-events-none relative h-[320px] w-full shrink-0 overflow-hidden sm:h-[360px] md:absolute md:-inset-2 md:h-auto md:-z-30"
+          className="pointer-events-none absolute inset-0 -z-30 overflow-hidden md:-inset-2"
         >
           <picture className={cn('block h-full w-full', isRtl && '-scale-x-100')}>
             {showMobileSource ? (
@@ -147,23 +147,23 @@ export function Hero({
               fetchPriority="high"
               referrerPolicy="no-referrer"
               onError={() => setPhotoFailed(true)}
-              className="h-full w-full object-cover object-[58%_26%] md:scale-[1.02] md:object-[74%_14%] lg:object-[80%_14%]"
+              className="h-full w-full -translate-y-[14%] object-cover object-[58%_6%] md:translate-y-0 md:scale-[1.02] md:object-[74%_14%] lg:object-[80%_14%]"
             />
           </picture>
-          {/* Mobile-only edge vignettes so the portrait melts smoothly into #040812 */}
+          {/* Mobile-only vertical scrim so the upper portrait shines through while foreground copy stays crisp */}
           <div
             aria-hidden="true"
             className="absolute inset-0 md:hidden"
             style={{
               background:
-                'linear-gradient(180deg, rgba(4, 8, 18, 0.35) 0%, transparent 22%, transparent 56%, rgba(4, 8, 18, 0.78) 82%, #040812 100%)',
+                'linear-gradient(180deg, rgba(4, 8, 18, 0.52) 0%, rgba(4, 8, 18, 0.12) 16%, rgba(4, 8, 18, 0.08) 34%, rgba(4, 8, 18, 0.56) 50%, rgba(4, 8, 18, 0.88) 65%, rgba(4, 8, 18, 0.97) 76%, #040812 84%)',
             }}
           />
         </motion.div>
       ) : (
         <div
           aria-hidden="true"
-          className="pointer-events-none relative flex h-56 w-full shrink-0 items-center justify-center md:absolute md:inset-0 md:h-auto md:-z-30 md:justify-end md:pe-[14%]"
+          className="pointer-events-none absolute inset-0 -z-30 flex items-start justify-center pt-16 sm:pt-20 md:items-center md:justify-end md:pe-[14%] md:pt-0"
         >
           <div className="relative flex h-44 w-44 items-center justify-center rounded-full border border-cyan-400/20 bg-radial from-cyan-400/12 via-[#071122] to-transparent sm:h-64 sm:w-64 md:h-72 md:w-72">
             <div className="absolute inset-4 rounded-full border border-dashed border-cyan-400/20" />
@@ -219,7 +219,7 @@ export function Hero({
       />
 
       {/* Foreground Stage Content */}
-      <div className="relative z-10 mx-auto -mt-8 flex w-full max-w-6xl flex-1 flex-col justify-between px-4 pb-6 pt-0 sm:px-6 md:mt-0 md:pb-8 md:pt-10 lg:px-8 lg:pb-10 lg:pt-12">
+      <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-between px-4 pb-6 pt-5 sm:px-6 sm:pt-7 md:pb-8 md:pt-10 lg:px-8 lg:pb-10 lg:pt-12">
         {/* Top NOC Status Bar */}
         <motion.div
           initial={prefersReducedMotion ? false : { opacity: 0, y: -8 }}
@@ -247,7 +247,7 @@ export function Hero({
         </motion.div>
 
         {/* Main Editorial Headline & Actions */}
-        <div className="my-auto max-w-xl py-2 md:py-8 lg:max-w-2xl">
+        <div className="mt-auto max-w-xl pb-2 pt-28 sm:pt-36 md:my-auto md:py-8 lg:max-w-2xl">
           <h1
             className={cn(
               'font-display text-[clamp(2.5rem,7.8vw,4.75rem)] font-bold tracking-[-0.03em] text-white',

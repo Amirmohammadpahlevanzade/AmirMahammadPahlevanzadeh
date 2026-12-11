@@ -131,4 +131,19 @@ describe('ContactForm', () => {
       expect(onActivityChange).toHaveBeenCalledWith('success');
     });
   });
+
+  it('stretches the form card and message textarea container to fill column height', () => {
+    const { container } = render(
+      <ContactForm labels={siteConfig.contact.form} />
+    );
+
+    const form = container.querySelector('form');
+    expect(form).toHaveClass('flex', 'h-full', 'flex-col');
+
+    const messageTextarea = screen.getByLabelText(
+      siteConfig.contact.form.messageLabel
+    );
+    expect(messageTextarea).toHaveClass('flex-1');
+    expect(messageTextarea.parentElement).toHaveClass('flex', 'flex-1', 'flex-col');
+  });
 });

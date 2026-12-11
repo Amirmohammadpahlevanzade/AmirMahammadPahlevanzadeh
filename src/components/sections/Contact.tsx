@@ -32,6 +32,59 @@ interface DirectChannel {
   icon: LucideIcon;
   valueText?: string;
   external?: boolean;
+  tier: 'primary' | 'secondary';
+}
+
+interface DirectChannelLinkProps {
+  channel: DirectChannel;
+  compact?: boolean;
+}
+
+/**
+ * Renders a direct contact channel button as a full-width primary row or
+ * compact two-column grid tile without duplicating link styling.
+ */
+function DirectChannelLink({ channel, compact = false }: DirectChannelLinkProps) {
+  const Icon = channel.icon;
+  return (
+    <Button
+      asChild
+      variant="secondary"
+      className={
+        compact
+          ? 'w-full justify-between gap-2 overflow-hidden px-3 transition-transform duration-200 hover:-translate-y-0.5 hover:border-primary/40'
+          : 'w-full justify-between gap-3 overflow-hidden transition-transform duration-200 hover:-translate-y-0.5 hover:border-primary/40'
+      }
+    >
+      <a
+        href={channel.href}
+        {...(channel.external
+          ? {
+              target: '_blank',
+              rel: 'noopener noreferrer',
+            }
+          : {})}
+      >
+        <span className="inline-flex min-w-0 items-center gap-2">
+          <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+          <span className="truncate">{channel.label}</span>
+        </span>
+        {!compact && channel.valueText ? (
+          <span
+            dir="ltr"
+            className="min-w-0 truncate font-mono text-xs text-muted-foreground"
+          >
+            {channel.valueText}
+          </span>
+        ) : (
+          <ExternalLink
+            className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
+        )}
+      </a>
+    </Button>
+  );
 }
 
 function buildTelegramHref(raw: string): string {
@@ -80,6 +133,7 @@ export function Contact() {
           href: `mailto:${emailAddress}`,
           icon: Mail,
           valueText: emailAddress,
+          tier: 'primary',
         }
       : null,
     phoneNumber
@@ -89,6 +143,7 @@ export function Contact() {
           href: `tel:${phoneNumber.replace(/[^\d+]/g, '')}`,
           icon: Phone,
           valueText: phoneNumber,
+          tier: 'primary',
         }
       : null,
     telegramValue
@@ -97,8 +152,8 @@ export function Contact() {
           label: contact.telegramButtonLabel,
           href: buildTelegramHref(telegramValue),
           icon: Send,
-          valueText: telegramValue,
           external: true,
+          tier: 'secondary',
         }
       : null,
     whatsappValue
@@ -107,8 +162,8 @@ export function Contact() {
           label: contact.whatsappButtonLabel,
           href: buildWhatsAppHref(whatsappValue),
           icon: MessageCircle,
-          valueText: whatsappValue,
           external: true,
+          tier: 'secondary',
         }
       : null,
     linkedinUrl
@@ -118,6 +173,7 @@ export function Contact() {
           href: linkedinUrl,
           icon: Linkedin,
           external: true,
+          tier: 'secondary',
         }
       : null,
     githubUrl
@@ -127,11 +183,18 @@ export function Contact() {
           href: githubUrl,
           icon: Github,
           external: true,
+          tier: 'secondary',
         }
       : null,
   ];
   const directChannels = candidateChannels.filter(
     (channel): channel is DirectChannel => channel !== null
+  );
+  const primaryChannels = directChannels.filter(
+    (channel) => channel.tier === 'primary'
+  );
+  const secondaryChannels = directChannels.filter(
+    (channel) => channel.tier === 'secondary'
   );
 
   return (
@@ -237,49 +300,28 @@ export function Contact() {
                     <p className="font-mono text-xs text-muted-foreground">
                       {contact.directChannelsHeading}
                     </p>
-                    <div className="flex flex-col gap-2">
-                      {directChannels.map((channel) => {
-                        const Icon = channel.icon;
-                        return (
-                          <Button
-                            key={channel.key}
-                            asChild
-                            variant="secondary"
-                            className="w-full justify-between gap-3 overflow-hidden transition-transform duration-200 hover:-translate-y-0.5 hover:border-primary/40"
-                          >
-                            <a
-                              href={channel.href}
-                              {...(channel.external
-                                ? {
-                                    target: '_blank',
-                                    rel: 'noopener noreferrer',
-                                  }
-                                : {})}
-                            >
-                              <span className="inline-flex shrink-0 items-center gap-2">
-                                <Icon
-                                  className="h-4 w-4 text-primary"
-                                  aria-hidden="true"
-                                />
-                                <span>{channel.label}</span>
-                              </span>
-                              {channel.valueText ? (
-                                <span
-                                  dir="ltr"
-                                  className="min-w-0 truncate font-mono text-xs text-muted-foreground"
-                                >
-                                  {channel.valueText}
-                                </span>
-                              ) : (
-                                <ExternalLink
-                                  className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-                                  aria-hidden="true"
-                                />
-                              )}
-                            </a>
-                          </Button>
-                        );
-                      })}
+                    <div className="space-y-2">
+                      {primaryChannels.length > 0 ? (
+                        <div className="flex flex-col gap-2">
+                          {primaryChannels.map((channel) => (
+                            <DirectChannelLink
+                              key={channel.key}
+                              channel={channel}
+                            />
+                          ))}
+                        </div>
+                      ) : null}
+                      {secondaryChannels.length > 0 ? (
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          {secondaryChannels.map((channel) => (
+                            <DirectChannelLink
+                              key={channel.key}
+                              channel={channel}
+                              compact
+                            />
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                 ) : null}

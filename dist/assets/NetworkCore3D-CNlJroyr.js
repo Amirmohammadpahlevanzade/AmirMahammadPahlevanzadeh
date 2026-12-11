@@ -1,4 +1,4 @@
-import{a as e,i as t,o as n}from"./index-Dvx4Sa2G.js";import{_ as r,a as i,b as a,c as o,f as s,g as c,h as l,i as u,l as d,m as f,n as ee,o as te,p,r as m,s as ne,t as h,u as g,v as re,y as ie}from"./Scene3DCanvas-BH79Xt77.js";var _=n(e(),1),v=t(),ae=`
+import{a as e,i as t,o as n}from"./index-C8zItBjA.js";import{_ as r,a as i,b as a,c as o,f as s,g as c,h as l,i as u,l as d,m as f,n as ee,o as te,p,r as m,s as ne,t as h,u as g,v as re,y as ie}from"./Scene3DCanvas-CGbzGY5r.js";var _=n(e(),1),v=t(),ae=`
   varying vec3 vNormalWorld;
   varying vec3 vViewDir;
   varying vec3 vLocalPos;

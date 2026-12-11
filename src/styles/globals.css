@@ -4,6 +4,50 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ==========================================================================
+   Local Font Faces — Dana (Persian & Bilingual Fallback)
+   ========================================================================== */
+
+@font-face {
+  font-family: 'Dana';
+  src: url('../assets/fonts/Dana-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Dana';
+  src: url('../assets/fonts/Dana-Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Dana';
+  src: url('../assets/fonts/Dana-DemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Dana';
+  src: url('../assets/fonts/Dana-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Dana';
+  src: url('../assets/fonts/Dana-ExtraBold.ttf') format('truetype');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ==========================================================================
    Theme Tokens — "Network Operations Center" meets Modern Minimal
    Light mode (:root) & Dark mode (.dark, default)
    ========================================================================== */
@@ -119,9 +163,9 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --font-sans: 'Inter', 'Vazirmatn', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Plus Jakarta Sans', 'Inter', 'Vazirmatn', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Vazirmatn', ui-monospace, SFMono-Regular, monospace;
+  --font-sans: 'Inter', 'Dana', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Inter', 'Dana', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Dana', ui-monospace, SFMono-Regular, monospace;
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -166,11 +210,11 @@ body {
   letter-spacing: 0.005em;
 }
 
-/* Persian (RTL) typography: prioritize Vazirmatn and disable letter-spacing so connected glyphs never break */
+/* Persian (RTL) typography: prioritize Dana and disable letter-spacing so connected glyphs never break */
 html[lang='fa'] {
-  --font-sans: 'Vazirmatn', 'Inter', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Vazirmatn', 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Vazirmatn', ui-monospace, SFMono-Regular, monospace;
+  --font-sans: 'Dana', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Dana', 'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Dana', ui-monospace, SFMono-Regular, monospace;
 }
 
 html[lang='fa'] body,

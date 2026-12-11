@@ -39,6 +39,9 @@ describe('Hero', () => {
     expect(source).toHaveAttribute('srcset', siteConfig.links.profilePhotoMobile);
     expect(source).toHaveAttribute('media', '(max-width: 767px)');
 
+    const portraitFrame = source?.closest('picture')?.parentElement;
+    expect(portraitFrame).toHaveClass('absolute', 'inset-0');
+
     rerender(
       <Hero hasProfilePhoto={true} hasMobilePhoto={false} hasResumeFile={false} />
     );
