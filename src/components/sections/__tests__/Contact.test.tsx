@@ -99,4 +99,16 @@ describe('Contact', () => {
       ).toBeInTheDocument();
     });
   });
+
+  it('wraps identity details and direct channels inside an active flex-col gap container', () => {
+    render(
+      <LanguageProvider initialLanguage="en">
+        <Contact />
+      </LanguageProvider>
+    );
+
+    const channelsHeading = screen.getByText('Direct Channels');
+    const directParent = channelsHeading.parentElement?.parentElement;
+    expect(directParent).toHaveClass('flex', 'flex-col', 'justify-between', 'gap-6');
+  });
 });

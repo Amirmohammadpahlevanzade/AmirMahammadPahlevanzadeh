@@ -37,18 +37,23 @@ export function isWebGLAvailable(): boolean {
 
   try {
     const canvas = document.createElement('canvas');
-    const hasWebGL2 =
-      typeof window.WebGL2RenderingContext !== 'undefined' &&
-      Boolean(canvas.getContext('webgl2'));
-    if (hasWebGL2) {
+    const gl2 =
+      typeof window.WebGL2RenderingContext !== 'undefined'
+        ? canvas.getContext('webgl2')
+        : null;
+    if (gl2) {
+      gl2.getExtension?.('WEBGL_lose_context')?.loseContext();
       return true;
     }
-    const hasWebGL1 =
-      typeof window.WebGLRenderingContext !== 'undefined' &&
-      Boolean(
-        canvas.getContext('webgl') || canvas.getContext('experimental-webgl')
-      );
-    return hasWebGL1;
+    const gl1 =
+      typeof window.WebGLRenderingContext !== 'undefined'
+        ? canvas.getContext('webgl') || canvas.getContext('experimental-webgl')
+        : null;
+    if (gl1) {
+      (gl1 as WebGLRenderingContext).getExtension?.('WEBGL_lose_context')?.loseContext();
+      return true;
+    }
+    return false;
   } catch {
     return false;
   }

@@ -175,7 +175,7 @@ export function Skills() {
                   data-active={isFocused ? 'true' : 'false'}
                   glowAccent={idx === 1 ? 'secondary' : 'primary'}
                   className={cn(
-                    'glass-panel holo-border flex w-full flex-col rounded-2xl border p-6 transition-all duration-300',
+                    'glass-panel holo-border w-full rounded-2xl border p-6 transition-all duration-300',
                     isFocused
                       ? 'border-primary/60 shadow-[0_0_28px_-14px_var(--primary)]'
                       : isHighlighted
@@ -183,49 +183,51 @@ export function Skills() {
                         : 'border-border/60 opacity-55 hover:opacity-90'
                   )}
                 >
-                  <div className="flex items-center justify-between gap-3 border-b border-border/80 pb-4">
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={cn(
-                          'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-surface-elevated transition-colors',
-                          isFocused
-                            ? 'border-primary/50 text-primary'
-                            : 'border-border text-primary'
-                        )}
-                        aria-hidden="true"
-                      >
-                        <Icon className="h-4 w-4" />
-                      </div>
-                      <h3 className="font-display text-base font-semibold tracking-tight text-foreground">
-                        {group.title}
-                      </h3>
-                    </div>
-
-                    <span
-                      dir="ltr"
-                      className="font-mono text-[11px] text-muted-foreground tabular-nums"
-                    >
-                      {String(group.skills.length).padStart(2, '0')}
-                    </span>
-                  </div>
-
-                  <ul className="mt-4 flex flex-1 flex-col gap-2.5">
-                    {group.skills.map((skill) => (
-                      <li
-                        key={skill}
-                        className="flex items-center gap-2.5 rounded-lg border border-border/80 bg-background/65 px-3.5 py-2.5 text-sm font-medium text-foreground transition-colors duration-150 hover:border-primary/45"
-                      >
-                        <span
+                  <div className="flex h-full flex-col">
+                    <div className="flex items-center justify-between gap-3 border-b border-border/80 pb-4">
+                      <div className="flex items-center gap-3">
+                        <div
                           className={cn(
-                            'h-1.5 w-1.5 shrink-0 rounded-xs',
-                            idx === 1 ? 'bg-secondary/85' : 'bg-primary/85'
+                            'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-surface-elevated transition-colors',
+                            isFocused
+                              ? 'border-primary/50 text-primary'
+                              : 'border-border text-primary'
                           )}
                           aria-hidden="true"
-                        />
-                        <span>{skill}</span>
-                      </li>
-                    ))}
-                  </ul>
+                        >
+                          <Icon className="h-4 w-4" />
+                        </div>
+                        <h3 className="font-display text-base font-semibold tracking-tight text-foreground">
+                          {group.title}
+                        </h3>
+                      </div>
+
+                      <span
+                        dir="ltr"
+                        className="font-mono text-[11px] text-muted-foreground tabular-nums"
+                      >
+                        {String(group.skills.length).padStart(2, '0')}
+                      </span>
+                    </div>
+
+                    <ul className="mt-4 flex flex-1 flex-col gap-2.5">
+                      {group.skills.map((skill) => (
+                        <li
+                          key={skill}
+                          className="flex items-center gap-2.5 rounded-lg border border-border/80 bg-background/65 px-3.5 py-2.5 text-sm font-medium text-foreground transition-colors duration-150 hover:border-primary/45"
+                        >
+                          <span
+                            className={cn(
+                              'h-1.5 w-1.5 shrink-0 rounded-xs',
+                              idx === 1 ? 'bg-secondary/85' : 'bg-primary/85'
+                            )}
+                            aria-hidden="true"
+                          />
+                          <span>{skill}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 </TiltCard3D>
               </FadeIn>
             );

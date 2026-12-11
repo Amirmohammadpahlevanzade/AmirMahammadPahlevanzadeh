@@ -191,97 +191,99 @@ export function Contact() {
 
             <TiltCard3D
               maxTiltDeg={4}
-              className="glass-panel holo-border flex flex-1 flex-col justify-between gap-6 rounded-2xl border border-border p-6"
+              className="glass-panel holo-border flex-1 rounded-2xl border border-border p-6"
             >
-              <div className="space-y-4">
-                <h3 className="font-mono text-xs font-medium tracking-wider text-primary">
-                  {identity.name}
-                </h3>
+              <div className="flex h-full flex-col justify-between gap-6">
+                <div className="space-y-4">
+                  <h3 className="font-mono text-xs font-medium tracking-wider text-primary">
+                    {identity.name}
+                  </h3>
 
-                <dl className="divide-y divide-border/80">
-                  <div className="flex items-start gap-3 py-3 first:pt-0">
-                    <Briefcase
-                      className="mt-0.5 h-4 w-4 shrink-0 text-primary"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <dt className="font-mono text-xs text-muted-foreground">
-                        {siteConfig.hero.currentRoleLabel}
-                      </dt>
-                      <dd className="mt-1 text-sm font-medium text-foreground">
-                        {identity.currentRoleBadge}
-                      </dd>
+                  <dl className="divide-y divide-border/80">
+                    <div className="flex items-start gap-3 py-3 first:pt-0">
+                      <Briefcase
+                        className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <dt className="font-mono text-xs text-muted-foreground">
+                          {siteConfig.hero.currentRoleLabel}
+                        </dt>
+                        <dd className="mt-1 text-sm font-medium text-foreground">
+                          {identity.currentRoleBadge}
+                        </dd>
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-start gap-3 py-3 last:pb-0">
-                    <MapPin
-                      className="mt-0.5 h-4 w-4 shrink-0 text-primary"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <dt className="font-mono text-xs text-muted-foreground">
-                        {siteConfig.hero.locationLabel}
-                      </dt>
-                      <dd className="mt-1 text-sm font-medium text-foreground">
-                        {identity.location}
-                      </dd>
+                    <div className="flex items-start gap-3 py-3 last:pb-0">
+                      <MapPin
+                        className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <dt className="font-mono text-xs text-muted-foreground">
+                          {siteConfig.hero.locationLabel}
+                        </dt>
+                        <dd className="mt-1 text-sm font-medium text-foreground">
+                          {identity.location}
+                        </dd>
+                      </div>
                     </div>
-                  </div>
-                </dl>
-              </div>
-
-              {directChannels.length > 0 ? (
-                <div className="space-y-3 border-t border-border/80 pt-5">
-                  <p className="font-mono text-xs text-muted-foreground">
-                    {contact.directChannelsHeading}
-                  </p>
-                  <div className="flex flex-col gap-2">
-                    {directChannels.map((channel) => {
-                      const Icon = channel.icon;
-                      return (
-                        <Button
-                          key={channel.key}
-                          asChild
-                          variant="secondary"
-                          className="w-full justify-between gap-3 overflow-hidden transition-transform duration-200 hover:-translate-y-0.5 hover:border-primary/40"
-                        >
-                          <a
-                            href={channel.href}
-                            {...(channel.external
-                              ? {
-                                  target: '_blank',
-                                  rel: 'noopener noreferrer',
-                                }
-                              : {})}
-                          >
-                            <span className="inline-flex shrink-0 items-center gap-2">
-                              <Icon
-                                className="h-4 w-4 text-primary"
-                                aria-hidden="true"
-                              />
-                              <span>{channel.label}</span>
-                            </span>
-                            {channel.valueText ? (
-                              <span
-                                dir="ltr"
-                                className="min-w-0 truncate font-mono text-xs text-muted-foreground"
-                              >
-                                {channel.valueText}
-                              </span>
-                            ) : (
-                              <ExternalLink
-                                className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-                                aria-hidden="true"
-                              />
-                            )}
-                          </a>
-                        </Button>
-                      );
-                    })}
-                  </div>
+                  </dl>
                 </div>
-              ) : null}
+
+                {directChannels.length > 0 ? (
+                  <div className="space-y-3 border-t border-border/80 pt-5">
+                    <p className="font-mono text-xs text-muted-foreground">
+                      {contact.directChannelsHeading}
+                    </p>
+                    <div className="flex flex-col gap-2">
+                      {directChannels.map((channel) => {
+                        const Icon = channel.icon;
+                        return (
+                          <Button
+                            key={channel.key}
+                            asChild
+                            variant="secondary"
+                            className="w-full justify-between gap-3 overflow-hidden transition-transform duration-200 hover:-translate-y-0.5 hover:border-primary/40"
+                          >
+                            <a
+                              href={channel.href}
+                              {...(channel.external
+                                ? {
+                                    target: '_blank',
+                                    rel: 'noopener noreferrer',
+                                  }
+                                : {})}
+                            >
+                              <span className="inline-flex shrink-0 items-center gap-2">
+                                <Icon
+                                  className="h-4 w-4 text-primary"
+                                  aria-hidden="true"
+                                />
+                                <span>{channel.label}</span>
+                              </span>
+                              {channel.valueText ? (
+                                <span
+                                  dir="ltr"
+                                  className="min-w-0 truncate font-mono text-xs text-muted-foreground"
+                                >
+                                  {channel.valueText}
+                                </span>
+                              ) : (
+                                <ExternalLink
+                                  className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </a>
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
             </TiltCard3D>
           </aside>
 

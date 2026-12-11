@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { ThemeProvider, useTheme } from '@/components/providers/ThemeProvider';
 import * as webglModule from '@/lib/webgl';
-import { Scene3DCanvas } from '@/components/three/Scene3DCanvas';
+import { Scene3DCanvas, type SceneMountFn } from '@/components/three/Scene3DCanvas';
 
 describe('Scene3DCanvas', () => {
   const originalMatchMedia = window.matchMedia;
@@ -68,5 +69,99 @@ describe('Scene3DCanvas', () => {
 
     expect(screen.getByTestId('scene-fallback')).toBeInTheDocument();
     expect(mountScene).not.toHaveBeenCalled();
+  });
+
+  it('memoizes isWebGLAvailable probe across re-renders', () => {
+    const spy = vi.spyOn(webglModule, 'isWebGLAvailable').mockReturnValue(true);
+    const mountScene: SceneMountFn = vi.fn(() => ({ dispose: vi.fn() }));
+
+    const { rerender } = render(
+      <Scene3DCanvas
+        ariaLabel="Scene A"
+        mountScene={mountScene}
+        fallback={<div data-testid="scene-fallback">Fallback</div>}
+      />
+    );
+
+    rerender(
+      <Scene3DCanvas
+        ariaLabel="Scene B"
+        mountScene={mountScene}
+        fallback={<div data-testid="scene-fallback">Fallback</div>}
+      />
+    );
+
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes the latest theme palette when mountScene runs after a theme change', () => {
+    vi.spyOn(webglModule, 'isWebGLAvailable').mockReturnValue(true);
+    const mountA: SceneMountFn = vi.fn(() => ({ dispose: vi.fn() }));
+    const mountB: SceneMountFn = vi.fn(() => ({ dispose: vi.fn() }));
+
+    function Harness({ mountFn }: { mountFn: SceneMountFn }) {
+      const { setTheme } = useTheme();
+      return (
+        <>
+          <button type="button" onClick={() => setTheme('light')}>
+            To Light
+          </button>
+          <Scene3DCanvas
+            ariaLabel="Theme Scene"
+            mountScene={mountFn}
+            fallback={<div>Fallback</div>}
+          />
+        </>
+      );
+    }
+
+    const { rerender } = render(
+      <ThemeProvider>
+        <Harness mountFn={mountA} />
+      </ThemeProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'To Light' }));
+
+    rerender(
+      <ThemeProvider>
+        <Harness mountFn={mountB} />
+      </ThemeProvider>
+    );
+
+    expect(mountB).toHaveBeenCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({ isDark: false, primary: '#0e7490' })
+    );
+  });
+
+  it('transitions to fallback and disposes cleanly on webglcontextlost', () => {
+    vi.spyOn(webglModule, 'isWebGLAvailable').mockReturnValue(true);
+    const dispose = vi.fn();
+    let mountedCanvas: HTMLCanvasElement | null = null;
+
+    const mountScene: SceneMountFn = (container) => {
+      mountedCanvas = document.createElement('canvas');
+      container.appendChild(mountedCanvas);
+      return { dispose };
+    };
+
+    render(
+      <Scene3DCanvas
+        ariaLabel="Context Loss Scene"
+        mountScene={mountScene}
+        fallback={<div data-testid="scene-fallback">Fallback</div>}
+      />
+    );
+
+    expect(mountedCanvas).not.toBeNull();
+    const event = new Event('webglcontextlost', { cancelable: true });
+    act(() => {
+      mountedCanvas!.dispatchEvent(event);
+    });
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(dispose).toHaveBeenCalled();
+    expect(screen.getByTestId('scene-fallback')).toBeInTheDocument();
   });
 });

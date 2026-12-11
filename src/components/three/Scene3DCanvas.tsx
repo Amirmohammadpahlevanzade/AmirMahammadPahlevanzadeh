@@ -63,10 +63,16 @@ function Scene3DCanvasInner({
   const prefersReducedMotion = motionReduced || mediaReduced;
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const handleRef = React.useRef<Scene3DHandle | null>(null);
-  const initialThemeRef = React.useRef(theme);
+  const latestThemeRef = React.useRef(theme);
   const [failed, setFailed] = React.useState(false);
 
-  const canRenderWebGL = !prefersReducedMotion && isWebGLAvailable();
+  const webglSupported = React.useMemo(() => isWebGLAvailable(), []);
+  const canRenderWebGL = !prefersReducedMotion && webglSupported;
+
+  React.useEffect(() => {
+    latestThemeRef.current = theme;
+    handleRef.current?.setPalette?.(getScenePalette(theme));
+  }, [theme]);
 
   React.useEffect(() => {
     if (!canRenderWebGL || failed) {
@@ -80,11 +86,22 @@ function Scene3DCanvasInner({
 
     let disposed = false;
     let observer: IntersectionObserver | null = null;
+    let canvasEl: HTMLCanvasElement | null = null;
+
+    const handleContextLost = (event: Event) => {
+      event.preventDefault();
+      if (disposed) return;
+      disposed = true;
+      observer?.disconnect();
+      handleRef.current?.dispose();
+      handleRef.current = null;
+      setFailed(true);
+    };
 
     try {
       const handle = mountScene(
         container,
-        getScenePalette(initialThemeRef.current)
+        getScenePalette(latestThemeRef.current)
       );
       if (disposed) {
         handle.dispose();
@@ -92,6 +109,8 @@ function Scene3DCanvasInner({
       }
 
       handleRef.current = handle;
+      canvasEl = container.querySelector('canvas');
+      canvasEl?.addEventListener('webglcontextlost', handleContextLost);
 
       if (typeof IntersectionObserver !== 'undefined') {
         observer = new IntersectionObserver(
@@ -115,19 +134,21 @@ function Scene3DCanvasInner({
 
     return () => {
       disposed = true;
+      canvasEl?.removeEventListener('webglcontextlost', handleContextLost);
       observer?.disconnect();
       handleRef.current?.dispose();
       handleRef.current = null;
     };
   }, [canRenderWebGL, failed, mountScene]);
 
-  React.useEffect(() => {
-    handleRef.current?.setPalette?.(getScenePalette(theme));
-  }, [theme]);
-
   if (!canRenderWebGL || failed) {
     return (
-      <div role="img" aria-label={ariaLabel} className={cn('relative', className)}>
+      <div
+        key="fallback"
+        role="img"
+        aria-label={ariaLabel}
+        className={cn('relative', className)}
+      >
         {fallback}
       </div>
     );
@@ -135,6 +156,7 @@ function Scene3DCanvasInner({
 
   return (
     <div
+      key="canvas"
       ref={containerRef}
       role="img"
       aria-label={ariaLabel}
