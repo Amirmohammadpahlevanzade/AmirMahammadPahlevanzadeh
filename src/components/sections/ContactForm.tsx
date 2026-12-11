@@ -14,25 +14,32 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
-  contactFormSchema,
+  createContactFormSchema,
   type ContactFormValues,
 } from '@/lib/contact-schema';
 import { submitContactForm } from '@/lib/contact';
 import type { SiteConfig } from '@/content/site';
+import type { SignalActivityState } from '@/components/three/ContactSignal3D';
 
 interface ContactFormProps {
   labels: SiteConfig['contact']['form'];
+  onActivityChange?: (state: SignalActivityState) => void;
 }
 
 /**
- * Interactive Contact Form powered by React Hook Form, Zod validation,
- * and client-side / configurable endpoint submission with explicit loading, error, and success states.
+ * Interactive Contact Form styled as a NOC Comms Terminal powered by
+ * React Hook Form, Zod validation, and optional signal-beacon activity hooks.
  */
-export function ContactForm({ labels }: ContactFormProps) {
+export function ContactForm({ labels, onActivityChange }: ContactFormProps) {
   const [submitState, setSubmitState] = React.useState<
     'idle' | 'success' | 'error'
   >('idle');
   const [serverError, setServerError] = React.useState<string | null>(null);
+
+  const formSchema = React.useMemo(
+    () => createContactFormSchema(labels.validation),
+    [labels.validation]
+  );
 
   const {
     register,
@@ -41,7 +48,7 @@ export function ContactForm({ labels }: ContactFormProps) {
     setError,
     formState: { errors, isSubmitting },
   } = useForm<ContactFormValues>({
-    resolver: zodResolver(contactFormSchema),
+    resolver: zodResolver(formSchema),
     defaultValues: {
       name: '',
       email: '',
@@ -50,12 +57,40 @@ export function ContactForm({ labels }: ContactFormProps) {
     mode: 'onBlur',
   });
 
+  const typingTimerRef = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (typingTimerRef.current !== null) {
+        window.clearTimeout(typingTimerRef.current);
+      }
+    };
+  }, []);
+
+  const signalTyping = React.useCallback(() => {
+    onActivityChange?.('typing');
+    if (typingTimerRef.current !== null) {
+      window.clearTimeout(typingTimerRef.current);
+    }
+    typingTimerRef.current = window.setTimeout(() => {
+      onActivityChange?.('idle');
+    }, 1800);
+  }, [onActivityChange]);
+
   const onSubmit = async (values: ContactFormValues) => {
     setServerError(null);
     setSubmitState('idle');
+    if (typingTimerRef.current !== null) {
+      window.clearTimeout(typingTimerRef.current);
+    }
+    onActivityChange?.('submitting');
 
     try {
-      const result = await submitContactForm(values);
+      const result = await submitContactForm(values, {
+        validationMessages: labels.validation,
+        genericError: labels.genericError,
+        networkError: labels.networkError,
+      });
 
       if (!result.ok) {
         if (result.fieldErrors) {
@@ -68,21 +103,19 @@ export function ContactForm({ labels }: ContactFormProps) {
             }
           }
         }
-        setServerError(
-          result.message ??
-            'Something went wrong while sending your message. Please try again.'
-        );
+        setServerError(result.message ?? labels.genericError);
         setSubmitState('error');
+        onActivityChange?.('idle');
         return;
       }
 
       setSubmitState('success');
+      onActivityChange?.('success');
       reset();
     } catch {
-      setServerError(
-        'A network error occurred while submitting the form. Please try again.'
-      );
+      setServerError(labels.networkError);
       setSubmitState('error');
+      onActivityChange?.('idle');
     }
   };
 
@@ -91,8 +124,12 @@ export function ContactForm({ labels }: ContactFormProps) {
       <div
         role="status"
         aria-live="polite"
-        className="flex flex-col items-start gap-4 rounded-xl border border-primary/40 bg-surface/85 p-6 backdrop-blur-xs sm:p-8"
+        className="glass-panel holo-border flex flex-col items-start gap-4 rounded-2xl border border-primary/45 p-6 sm:p-8"
       >
+        <div className="flex w-full items-center justify-between border-b border-border/80 pb-3 font-mono text-[11px] text-primary">
+          <span dir="ltr">SYS.TRANSMIT // ACK 200</span>
+          <span className="h-2 w-2 rounded-full bg-primary shadow-[0_0_8px_var(--primary)]" />
+        </div>
         <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary-soft text-primary">
           <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
         </div>
@@ -111,6 +148,7 @@ export function ContactForm({ labels }: ContactFormProps) {
           onClick={() => {
             setSubmitState('idle');
             setServerError(null);
+            onActivityChange?.('idle');
           }}
         >
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -124,8 +162,23 @@ export function ContactForm({ labels }: ContactFormProps) {
     <form
       onSubmit={handleSubmit(onSubmit)}
       noValidate
-      className="space-y-5 rounded-xl border border-border bg-surface/80 p-6 backdrop-blur-xs sm:p-8"
+      className="glass-panel holo-border space-y-5 rounded-2xl border border-border p-6 sm:p-8"
     >
+      <div className="flex items-center justify-between gap-2 border-b border-border/80 pb-3.5">
+        <span
+          dir="ltr"
+          className="font-mono text-[11px] font-medium tracking-wider text-primary"
+        >
+          SYS.TRANSMIT // DIRECT MESSAGE
+        </span>
+        <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground">
+          <span
+            className="h-1.5 w-1.5 rounded-full bg-primary"
+            aria-hidden="true"
+          />
+          <span dir="ltr">{isSubmitting ? 'TX' : 'READY'}</span>
+        </span>
+      </div>
       {submitState === 'error' && serverError ? (
         <div
           role="alert"
@@ -157,7 +210,8 @@ export function ContactForm({ labels }: ContactFormProps) {
             aria-invalid={Boolean(errors.name)}
             aria-describedby={errors.name ? 'contact-name-error' : undefined}
             disabled={isSubmitting}
-            {...register('name')}
+            onFocus={signalTyping}
+            {...register('name', { onChange: signalTyping })}
           />
           {errors.name ? (
             <p
@@ -178,12 +232,15 @@ export function ContactForm({ labels }: ContactFormProps) {
           <Input
             id="contact-email"
             type="email"
+            dir="ltr"
             autoComplete="email"
             placeholder={labels.emailPlaceholder}
             aria-invalid={Boolean(errors.email)}
             aria-describedby={errors.email ? 'contact-email-error' : undefined}
             disabled={isSubmitting}
-            {...register('email')}
+            className="text-left"
+            onFocus={signalTyping}
+            {...register('email', { onChange: signalTyping })}
           />
           {errors.email ? (
             <p
@@ -211,7 +268,8 @@ export function ContactForm({ labels }: ContactFormProps) {
             errors.message ? 'contact-message-error' : undefined
           }
           disabled={isSubmitting}
-          {...register('message')}
+          onFocus={signalTyping}
+          {...register('message', { onChange: signalTyping })}
         />
         {errors.message ? (
           <p

@@ -96,4 +96,39 @@ describe('ContactForm', () => {
       'Checking that error handling keeps my text.'
     );
   });
+
+  it('emits activity state transitions via optional onActivityChange callback', async () => {
+    vi.spyOn(contactModule, 'submitContactForm').mockResolvedValue({ ok: true });
+    const onActivityChange = vi.fn();
+
+    render(
+      <ContactForm
+        labels={siteConfig.contact.form}
+        onActivityChange={onActivityChange}
+      />
+    );
+
+    const nameInput = screen.getByLabelText(siteConfig.contact.form.nameLabel);
+    fireEvent.focus(nameInput);
+    fireEvent.change(nameInput, { target: { value: 'Amir Test' } });
+    fireEvent.change(
+      screen.getByLabelText(siteConfig.contact.form.emailLabel),
+      { target: { value: 'amir@example.com' } }
+    );
+    fireEvent.change(
+      screen.getByLabelText(siteConfig.contact.form.messageLabel),
+      { target: { value: 'Checking live signal activity transitions.' } }
+    );
+
+    expect(onActivityChange).toHaveBeenCalledWith('typing');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: siteConfig.contact.form.submitLabel })
+    );
+
+    await waitFor(() => {
+      expect(onActivityChange).toHaveBeenCalledWith('submitting');
+      expect(onActivityChange).toHaveBeenCalledWith('success');
+    });
+  });
 });
