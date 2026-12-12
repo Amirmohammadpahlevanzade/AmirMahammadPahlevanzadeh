@@ -1,4 +1,4 @@
-import{a as e,i as t,o as n}from"./index-C8zItBjA.js";import{a as r,c as i,d as a,f as o,g as s,h as c,i as l,n as u,o as d,r as f,t as p,u as m}from"./Scene3DCanvas-CGbzGY5r.js";var h=n(e(),1),g=t(),_=`
+import{a as e,i as t,o as n}from"./index-D5pdsncM.js";import{a as r,c as i,d as a,f as o,g as s,h as c,i as l,n as u,o as d,r as f,t as p,u as m}from"./Scene3DCanvas-DYPMhAk6.js";var h=n(e(),1),g=t(),_=`
   uniform float uTime;
   uniform float uAmplitude;
   uniform float uFrequency;

@@ -19,7 +19,7 @@ export interface SiteConfig {
   identity: {
     /** Display name shown across the UI */
     name: string;
-    /** Formal full name used only in metadata and JSON-LD */
+    /** Formal full name used in the Hero heading, metadata, and JSON-LD */
     formalName: string;
     initials: string;
     title: string;
@@ -146,7 +146,7 @@ export const siteConfig: SiteConfig = {
     formalName: 'Amir Mohammad Pahlevanzadeh',
     initials: 'AP',
     title: 'Network Engineer',
-    location: 'Iran',
+    location: 'Iran - Ardabil',
     currentRoleBadge: 'Network & Infrastructure Specialist @ ACO Battery',
   },
   seo: {

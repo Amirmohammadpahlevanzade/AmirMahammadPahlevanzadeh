@@ -48,9 +48,14 @@ describe('Hero', () => {
     expect(container.querySelector('picture source')).toBeNull();
   });
 
-  it('renders verified role context, location, and topology telemetry dock', () => {
+  it('renders full formal name, verified role context, location, and topology telemetry dock', () => {
     render(<Hero hasProfilePhoto={true} hasMobilePhoto={true} hasResumeFile={false} />);
 
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent('Amir Mohammad');
+    expect(heading).toHaveTextContent('Pahlevanzadeh');
+    expect(screen.getByText('Amir Mohammad')).toBeInTheDocument();
+    expect(screen.getByText('Pahlevanzadeh')).toBeInTheDocument();
     expect(screen.getByText(siteConfig.identity.currentRoleBadge)).toBeInTheDocument();
     expect(screen.getByText(siteConfig.identity.location)).toBeInTheDocument();
     expect(screen.getByText('Core Network')).toBeInTheDocument();

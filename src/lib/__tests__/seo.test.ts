@@ -15,6 +15,12 @@ describe('seo helpers', () => {
     expect(jsonLd.name).toBe('Amir Mohammad Pahlevanzadeh');
     expect(jsonLd.alternateName).toBe('Amir Pahlevanzadeh');
     expect(jsonLd.jobTitle).toBe('Network Engineer');
+    expect(jsonLd.address).toEqual({
+      '@type': 'PostalAddress',
+      addressCountry: 'IR',
+      addressLocality: 'Ardabil',
+      name: 'Iran - Ardabil',
+    });
     expect(jsonLd.worksFor).toEqual({
       '@type': 'Organization',
       name: 'ACO Battery',

@@ -110,9 +110,14 @@ export function Hero({
     rawY.set(0.42);
   }, [canTrackPointer, defaultCursorX, rawX, rawY]);
 
-  const nameTokens = identity.name.trim().split(/\s+/);
-  const firstLineName = nameTokens[0] ?? identity.name;
-  const secondLineName = nameTokens.slice(1).join(' ');
+  const fullName = identity.formalName.trim() || identity.name.trim();
+  const nameTokens = fullName.split(/\s+/);
+  const firstLineName =
+    nameTokens.length > 1
+      ? nameTokens.slice(0, -1).join(' ')
+      : (nameTokens[0] ?? fullName);
+  const secondLineName =
+    nameTokens.length > 1 ? (nameTokens[nameTokens.length - 1] ?? '') : '';
 
   return (
     <section
@@ -250,8 +255,10 @@ export function Hero({
         <div className="mt-auto max-w-xl pb-2 pt-28 sm:pt-36 md:my-auto md:py-8 lg:max-w-2xl">
           <h1
             className={cn(
-              'font-display text-[clamp(2.5rem,7.8vw,4.75rem)] font-bold tracking-[-0.03em] text-white',
-              isRtl ? 'leading-[1.22]' : 'leading-[0.98]'
+              'font-display font-bold tracking-[-0.03em] text-white',
+              isRtl
+                ? 'text-[clamp(2.5rem,7.8vw,4.75rem)] leading-[1.22]'
+                : 'text-[clamp(2.25rem,7.2vw,4.5rem)] leading-[1.02]'
             )}
           >
             <span className={cn('block overflow-hidden', isRtl ? 'pb-2' : 'pb-1')}>

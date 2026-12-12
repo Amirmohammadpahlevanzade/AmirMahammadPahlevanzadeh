@@ -58,6 +58,7 @@ export function buildPersonJsonLd(
     address: {
       '@type': 'PostalAddress',
       addressCountry: 'IR',
+      addressLocality: language === 'fa' ? 'اردبیل' : 'Ardabil',
       name: identity.location,
     },
     knowsAbout: allSkills,
